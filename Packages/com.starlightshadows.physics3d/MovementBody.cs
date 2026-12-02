@@ -24,6 +24,7 @@ namespace SLS.Physics3D
     /// coordinates resolver selection and invocation each FixedUpdate.
     /// </summary>
     [RequireComponent(typeof(Rigidbody), typeof(Collider), typeof(NavMeshAgent))]
+    [RequireComponent(typeof(BodyVelocity), typeof(BodyDirection), typeof(BodyAnchor))]
     public partial class MovementBody : MonoBehaviour
     {
         protected virtual void FixedUpdate()
@@ -166,7 +167,7 @@ namespace SLS.Physics3D
 #if UNITY_EDITOR
             if (Debug.DisplaySweeps)
             {
-                var display = new PhysicsBodyDebug.SweepTestDisplay()
+                var display = new BodyDebug.SweepTestDisplay()
                 {
                     origin = !tempOrigin.HasValue ? Center : tempOrigin.Value + Offset,
                     direction = offset,
@@ -199,22 +200,22 @@ namespace SLS.Physics3D
         /// The current velocity container for this body. Contains both local (f/s/u) and
         /// global (x/y/z) representations and helper methods to keep them in sync.
         /// </summary>
-        [field: SerializeField] public Velocity Velocity { get; private set; }
+        [field: SerializeField, HeaderItem(true)] public BodyVelocity Velocity { get; private set; }
         /// <summary>
-        /// Current <see cref="AnchorState"/> for this body. Tracks whether the body is grounded, the
+        /// Current <see cref="BodyAnchor"/> for this body. Tracks whether the body is grounded, the
         /// anchor point (surface normal/point/collider) and exposes checks for ledges and
         /// slope limits.
         /// </summary>
-        [field: SerializeField] public AnchorState Anchor { get; private set; } = new();
+        [field: SerializeField, HeaderItem(true)] public BodyAnchor Anchor { get; private set; } = new();
         /// <summary>
         /// Direction helper that represents the local forward vector used for local
         /// velocity computations and rotation helpers.
         /// </summary>
-        [field: SerializeField] public Direction Direction { get; private set; }
+        [field: SerializeField, HeaderItem(true)] public BodyDirection Direction { get; private set; }
         /// <summary>
         /// Debug Data container for this body. Used to store and display useful debug information
         /// </summary>
-        [field: SerializeField] public PhysicsBodyDebug Debug { get; private set; } = new();
+        [field: SerializeField, HeaderItem(false)] public BodyDebug Debug { get; private set; } = new();
 
 
         /// <summary>
@@ -239,11 +240,6 @@ namespace SLS.Physics3D
                 NavAgent.enabled = false;
             }
 
-            Anchor.Init(this);
-
-            Direction.Init(this);
-            Velocity.Init(this);
-            Debug.Init(this);
             if (resolvers.Count == 0) resolvers = gameObject.GetComponents<PhysicsResolver>().ToList();
             for (int i = 0; i < resolvers.Count; i++) if (resolvers[i]) resolvers[i].OnStart();
 
@@ -349,7 +345,7 @@ namespace SLS.Physics3D
         }
 
         /// <summary>
-        /// Called by <see cref="AnchorState"/> when this body lands on a surface.
+        /// Called by <see cref="BodyAnchor"/> when this body lands on a surface.
         /// Override to perform game-specific landing behavior. The default implementation
         /// will re-evaluate the active resolver.
         /// </summary>
@@ -358,7 +354,7 @@ namespace SLS.Physics3D
         public virtual void OnAnchor(bool wasntGrounded, bool objectChange) => SelectGroundResolver();
 
         /// <summary>
-        /// Called by <see cref="AnchorState"/> when this body leaves the ground. Override
+        /// Called by <see cref="BodyAnchor"/> when this body leaves the ground. Override
         /// to perform game-specific airborne entry behavior. The default implementation
         /// will re-evaluate the active resolver.
         /// </summary>

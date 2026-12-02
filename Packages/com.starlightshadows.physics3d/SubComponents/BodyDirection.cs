@@ -7,7 +7,7 @@ namespace SLS.Physics3D
     /// <see cref="MovementBody"/> Sub-component that tracks the facing direction for a PhysicsBody. The Direction is used when converting between local and global velocities and for rotation helper functions (quick turns, limited turns, etc.).
     /// </summary>
     [System.Serializable]
-    public class Direction : PhysicsSubComponent
+    public class BodyDirection : BodyComponent
     {
         #region Config
         /// <summary>
@@ -43,7 +43,7 @@ namespace SLS.Physics3D
         /// so the forward Value is preserved relative to the new up direction.
         /// </summary>
         public Vector3 Up { get; private set; } = Vector3.up;
-        public static implicit operator Vector3(Direction This) => This.Value;
+        public static implicit operator Vector3(BodyDirection This) => This.Value;
 
         /// <summary>
         /// Smoothly rotates the current facing value toward <paramref name="target"/>
@@ -88,7 +88,7 @@ namespace SLS.Physics3D
 
         /// <summary>
         /// Gets or sets the owner's rigidbody rotation as a Quaternion. Setting this
-        /// property will call <see cref="Velocity.CallThisPostRotation"/> to keep
+        /// property will call <see cref="BodyVelocity.CallThisPostRotation"/> to keep
         /// the velocity representations consistent.
         /// </summary>
         public Quaternion RotationQ
@@ -101,7 +101,7 @@ namespace SLS.Physics3D
             }
         }
         /// <summary>
-        /// Gets or sets the owner's transform.eulerAngles. Setting triggers <see cref="Velocity.CallThisPostRotation"/>
+        /// Gets or sets the owner's transform.eulerAngles. Setting triggers <see cref="BodyVelocity.CallThisPostRotation"/>
         /// </summary>
         public Vector3 Rotation
         {
@@ -113,7 +113,7 @@ namespace SLS.Physics3D
             }
         }
         /// <summary>
-        /// Gets or sets the owner's transform.eulerAngles.y. Setting triggers <see cref="Velocity.CallThisPostRotation"/>
+        /// Gets or sets the owner's transform.eulerAngles.y. Setting triggers <see cref="BodyVelocity.CallThisPostRotation"/>
         /// </summary>
         public float RotationY
         {

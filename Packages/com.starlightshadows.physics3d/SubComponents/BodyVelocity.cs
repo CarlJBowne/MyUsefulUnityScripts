@@ -7,7 +7,7 @@ namespace SLS.Physics3D
     /// <see cref="MovementBody"/> Sub-component that tracks velocity for a PhysicsBody in both local (forward/side/up) and global (x/y/z) coordinate spaces. Assigning to one representation will update the other representations automatically.
     /// </summary>
     [System.Serializable]
-    public class Velocity : PhysicsSubComponent
+    public class BodyVelocity : BodyComponent
     {
         #region Config
         public bool allowBackwards = true;
@@ -181,7 +181,7 @@ namespace SLS.Physics3D
         } float cGValue;
 
         /// <summary>
-        /// The angular velocity around the vertical axis (U) that the <see cref="MovementBody"/> automatically uses to look towards the <see cref="Direction"/>'s <see cref="Direction.lookTarget"/>.
+        /// The angular velocity around the vertical axis (U) that the <see cref="MovementBody"/> automatically uses to look towards the <see cref="BodyDirection"/>'s <see cref="BodyDirection.lookTarget"/>.
         /// </summary>
         public float lookVelocity;
 

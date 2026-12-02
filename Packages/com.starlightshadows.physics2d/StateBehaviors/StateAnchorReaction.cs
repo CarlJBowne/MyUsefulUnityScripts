@@ -26,13 +26,13 @@ namespace SLS.Physics2D.States
         protected override void OnExit(State next) => events.UnSubscribeAll();
 
 
-        void OnAnchor(AnchorState state, bool wasntAnchored, bool objectChange)
+        void OnAnchor(BodyAnchor state, bool wasntAnchored, bool objectChange)
         {
             if (!wasntAnchored && onlyOnNewlyAnchored) return;
             onAnchor?.Invoke();
             if (state.Standing) onLand?.Invoke();
             if (state.Sticking) onStick?.Invoke();
         }
-        void OnDeAnchor(AnchorState state) => onDeAnchor?.Invoke();
+        void OnDeAnchor(BodyAnchor state) => onDeAnchor?.Invoke();
     }
 }

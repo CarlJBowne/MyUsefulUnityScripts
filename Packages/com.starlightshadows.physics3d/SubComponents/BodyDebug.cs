@@ -6,10 +6,10 @@ using UnityEngine.AI;
 //using Utilities.Xtensions;
 //
 
-namespace SLS.Physics2D
+namespace SLS.Physics3D
 {
     [System.Serializable]
-    public class PhysicsBodyDebug : PhysicsSubComponent
+    public class BodyDebug : BodyComponent
     {
 #if UNITY_EDITOR
 
@@ -34,7 +34,7 @@ namespace SLS.Physics2D
             if (!DisplayDebugString) return;
             StringBuilder.AppendLine(value);
         }
-        public static implicit operator string(PhysicsBodyDebug D)
+        public static implicit operator string(BodyDebug D)
             => D == null || !D.DisplayDebugString ? null : D.StringBuilder.ToString();
 
 
@@ -50,15 +50,15 @@ namespace SLS.Physics2D
             SweepsThisUpdate.Add(v);
         }
         public void ClearSweeps() => SweepsThisUpdate.Clear();
-        public static explicit operator List<SweepTestDisplay>(PhysicsBodyDebug D)
+        public static explicit operator List<SweepTestDisplay>(BodyDebug D)
             => D == null || !D.DisplaySweeps ? null : D.SweepsThisUpdate;
         public struct SweepTestDisplay
         {
-            public Vector2 origin;
-            public Vector2 direction;
+            public Vector3 origin;
+            public Vector3 direction;
             public bool hit;
             public float hitDistance;
-            public Vector2 hitNormal;
+            public Vector3 hitNormal;
         }
 
 
@@ -76,17 +76,17 @@ namespace SLS.Physics2D
             if (HitNormalsThisUpdate.Count > maxHitDisplays)
                 HitNormalsThisUpdate.RemoveAt(0);
         }
-        public static explicit operator List<HitNormalDisplay>(PhysicsBodyDebug D) => D == null || !D.DisplayHitNormals ? null : D.HitNormalsThisUpdate;
+        public static explicit operator List<HitNormalDisplay>(BodyDebug D) => D == null || !D.DisplayHitNormals ? null : D.HitNormalsThisUpdate;
         public struct HitNormalDisplay
         {
-            public Vector2 position;
-            public Vector2 normal;
-            public HitNormalDisplay(Vector2 position, Vector2 normal)
+            public Vector3 position;
+            public Vector3 normal;
+            public HitNormalDisplay(Vector3 position, Vector3 normal)
             {
                 this.position = position;
                 this.normal = normal;
             }
-            public HitNormalDisplay(RaycastHit2D fromHit)
+            public HitNormalDisplay(RaycastHit fromHit)
             {
                 this.position = fromHit.point;
                 this.normal = fromHit.normal;
@@ -94,15 +94,15 @@ namespace SLS.Physics2D
         }
 
         public bool DisplayJumpMarker;
-        public Vector2 JumpMarkerPos1;
-        public Vector2 JumpMarkerPos2;
-        public Vector2 JumpMarkerPos3;
+        public Vector3 JumpMarkerPos1;
+        public Vector3 JumpMarkerPos2;
+        public Vector3 JumpMarkerPos3;
         public void PlaceJumpMarker(float targetHeight, float jumpHeight)
         {
             if (!DisplayJumpMarker) return;
             JumpMarkerPos1 = Position;
-            JumpMarkerPos2 = Position + (Vector2.up * targetHeight);
-            JumpMarkerPos3 = Position + (Vector2.up * jumpHeight);
+            JumpMarkerPos2 = Position + (Vector3.up * targetHeight);
+            JumpMarkerPos2 = Position + (Vector3.up * jumpHeight);
         }
 
         public bool DisplayClosestNavEdge;
@@ -122,8 +122,8 @@ namespace SLS.Physics2D
 
                     if (sweep.hit)
                     {
-                        Vector2 start = sweep.origin + (sweep.direction.normalized * sweep.hitDistance);
-                        Vector2 end = start + sweep.hitNormal;
+                        Vector3 start = sweep.origin + (sweep.direction.normalized * sweep.hitDistance);
+                        Vector3 end = start + sweep.hitNormal;
                         Gizmos.DrawLine(start, end);
                     }
                 }
@@ -137,9 +137,9 @@ namespace SLS.Physics2D
 
             if (DisplayJumpMarker)
             {
-                Handles.DrawWireDisc(JumpMarkerPos1, Vector2.up, 0.5f);
-                Handles.DrawWireDisc(JumpMarkerPos2, Vector2.up, 0.5f);
-                Handles.DrawWireDisc(JumpMarkerPos2, Vector2.up, 0.5f);
+                Handles.DrawWireDisc(JumpMarkerPos1, Vector3.up, 0.5f);
+                Handles.DrawWireDisc(JumpMarkerPos2, Vector3.up, 0.5f);
+                Handles.DrawWireDisc(JumpMarkerPos3, Vector3.up, 0.5f);
             }
 
             if (DisplayClosestNavEdge & NavMesh.FindClosestEdge(Position, out var hit, NavMesh.AllAreas))

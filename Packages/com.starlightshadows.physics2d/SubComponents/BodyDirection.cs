@@ -7,7 +7,7 @@ namespace SLS.Physics2D
     /// <see cref="MovementBody"/> Sub-component that tracks the facing direction for a PhysicsBody. The Direction is used when converting between local and global velocities and for rotation helper functions (quick turns, limited turns, etc.).
     /// </summary>
     [System.Serializable]
-    public class Direction : PhysicsSubComponent
+    public class BodyDirection : BodyComponent
     {
         #region Config
         /// <summary>
@@ -43,7 +43,7 @@ namespace SLS.Physics2D
         /// so the forward Value is preserved relative to the new up direction.
         /// </summary>
         public Vector2 Up { get; private set; } = Vector2.up;
-        public static implicit operator Vector2(Direction This) => This.Value;
+        public static implicit operator Vector2(BodyDirection This) => This.Value;
 
         /// <summary>
         /// Smoothly rotates the current facing value toward <paramref name="target"/>
@@ -75,7 +75,7 @@ namespace SLS.Physics2D
             transform.rotation = Quaternion.Euler(0f, 0f, angle);
         }
         /// <summary>
-        /// Gets or sets the owner's transform.eulerAngles. Setting triggers <see cref="Velocity.CallThisPostRotation"/>
+        /// Gets or sets the owner's transform.eulerAngles. Setting triggers <see cref="BodyVelocity.CallThisPostRotation"/>
         /// </summary>
         public float Rotation
         {

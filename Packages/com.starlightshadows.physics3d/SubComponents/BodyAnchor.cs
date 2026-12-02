@@ -11,7 +11,7 @@ namespace SLS.Physics3D
     /// <see cref="MovementBody"/> Sub-component that tracks whether the body is grounded and relevant information about the ground contact (normal, slope, collider, etc.). This component also provides helper methods for performing ground checks and transitioning between grounded and airborne states.
     /// </summary>
     [System.Serializable]
-    public class AnchorState : PhysicsSubComponent
+    public class BodyAnchor : BodyComponent
     {
 
         #region Values
@@ -86,7 +86,6 @@ namespace SLS.Physics3D
         /// <returns>Success</returns>
         new public bool Anchor(AnchorPoint newAnchorPoint, PhysicsResolver newResolver = null, bool allowSticking = false)
         {
-            if (!HasOwner) return false;
             if (Body.groundResolver && newResolver) return false;
             bool wasntAnchored = !Anchored;
             bool objectChange = Collider != newAnchorPoint.collider;
@@ -177,7 +176,7 @@ namespace SLS.Physics3D
         /// <param name="setJumping"></param>
         public void DeAnchor(PhysicsResolver.AirType newResolver = null)
         {
-            if (!HasOwner || !Anchored) return;
+            if (!Anchored) return;
             //if (Body.airResolver && newResolver) return;
 
             Anchored = false;
@@ -272,12 +271,12 @@ namespace SLS.Physics3D
             return res;
         }
 
-        public event Action<AnchorState, bool, bool> OnAnchor;
-        public event Action<AnchorState> OnDeAnchor;
+        public event Action<BodyAnchor, bool, bool> OnAnchor;
+        public event Action<BodyAnchor> OnDeAnchor;
 
-        public EventTicket SubscribeOnAnchor(Action<AnchorState, bool, bool> result, bool now = true) 
+        public EventTicket SubscribeOnAnchor(Action<BodyAnchor, bool, bool> result, bool now = true) 
             => new(()=>OnAnchor+=result, ()=>OnAnchor-=result, now);
-        public EventTicket SubscribeOnDeAnchor(Action<AnchorState> result, bool now = true) 
+        public EventTicket SubscribeOnDeAnchor(Action<BodyAnchor> result, bool now = true) 
             => new(()=> OnDeAnchor += result, ()=> OnDeAnchor -= result, now);
 
     }

@@ -30,10 +30,10 @@ namespace SLS.Physics2D
         /// access to common state frequently used by resolvers.
         /// </summary>
         protected Vector2 Position => Body.Position;
-        protected Velocity stepZeroVelocity => Body.Velocity;
-        protected AnchorState Anchor => Body.Anchor;
+        protected BodyVelocity stepZeroVelocity => Body.Velocity;
+        protected BodyAnchor Anchor => Body.Anchor;
         protected AnchorPoint CurrentAnchor => Body.Anchor.AnchorPoint;
-        protected Direction Direction => Body.Direction;
+        protected BodyDirection Direction => Body.Direction;
         protected PhysicsResolver Next => Body.Resolver;
 
         #endregion
