@@ -1,0 +1,25 @@
+{
+    "name": "SLS.ObjectUtilities.Editor",
+    "rootNamespace": "SLS.ObjectUtilities.Editor",
+    "references": [
+        "SLS.Singletons",
+        "Unity.VisualScripting.Core",
+        "SLS.GeneralUtilities",
+        "SLS.TimeUtilities",
+        "SLS.EditorUtilities",
+        "SLS.ListUtilities",
+        "SLS.ListUtilities.Editor",
+        "SLS.ObjectUtilities"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

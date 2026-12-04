@@ -8,9 +8,9 @@ using SLS.ObjectUtilities;
 #if UNITY_EDITOR
 #endif
 
-public class Test : MonoBehaviour
+public class Test : MonoBehaviour, ITestable
 {
-    [HeaderComponent, Required, InlineComponent]
+    [Required, InlineComponent]
     public Rigidbody rb;
 
     private void Reset() => this.ResetComponents();

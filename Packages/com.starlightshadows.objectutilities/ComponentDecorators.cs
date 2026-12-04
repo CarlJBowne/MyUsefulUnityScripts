@@ -13,6 +13,45 @@ using SLS.EditorUtilities;
 
 namespace SLS.ObjectUtilities
 {
+    public static class ComponentDecorators
+    {
+        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+
+        /// <summary>
+        /// Resets all Decorated components; those with the following attributes.
+        /// <see cref="GetButtonAttribute"/>
+        /// <see cref="HeaderComponentAttribute"/>
+        /// <see cref="RequiredAttribute"/>
+        /// <see cref="InlineComponentAttribute"/>
+        /// </summary>
+        /// <param name="target"></param>
+        public static void ResetComponents(this MonoBehaviour target)
+        {
+            //Run through all fields with HeaderItemAttribute or PlaceInHeaderAttribute
+            FieldInfo[] fields = target.GetType().GetFields();
+            foreach (FieldInfo field in fields)
+            {
+                GetButtonAttribute getAtt = field.GetCustomAttribute<GetButtonAttribute>();
+                HideComponentAttribute hiddenAtt = field.GetCustomAttribute<HideComponentAttribute>();
+                RequiredAttribute requiredAtt = field.GetCustomAttribute<RequiredAttribute>();
+                InlineComponentAttribute inlineAtt = field.GetCustomAttribute<InlineComponentAttribute>();
+
+                GetButtonAttribute.AddBehavior addBehavior = requiredAtt != null
+                    ? GetButtonAttribute.AddBehavior.AutoAdd
+                    : GetButtonAttribute.AddBehavior.DontAdd;
+
+                if (getAtt != null || hiddenAtt != null || requiredAtt != null || inlineAtt != null)
+                    field.SetValue(target, GetButtonAttribute.Get(target, field.FieldType, getAtt, addBehavior));
+
+                if (hiddenAtt != null)
+                {
+                    Component val = field.GetValue(target) as Component;
+                    if (val != null) val.hideFlags |= HideFlags.HideInInspector;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Adds a GetButton to this propertyDrawer for this Component. When clicked, it will attempt to find the component on the same GameObject or in a sub-location and assign it to this field. <br/>
     /// Basic Get Button functionality is also provided on <see cref="InlineComponentAttribute"/> and <see cref="HeaderComponentAttribute"/>, add this attribute for customization.
