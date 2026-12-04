@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
-using SLS.EditorUtilities.ComponentHeaders;
+using SLS.ObjectUtilities;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.UIElements;
@@ -230,36 +230,36 @@ namespace SLS.Physics2D
 
         #region LifeCycle and Components
 
-        [field: SerializeField, HeaderItem(true)] public Rigidbody2D RB { get; internal set; }
-        [field: SerializeField, HeaderItem(true)] public Collider2D Collider { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required] public Rigidbody2D RB { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required] public Collider2D Collider { get; internal set; }
 
         /// <summary>
         /// The current velocity container for this body. Contains both local (f/s/u) and
         /// global (x/y/z) representations and helper methods to keep them in sync.
         /// </summary>
-        [field: SerializeField, HeaderItem(true)] public BodyVelocity Velocity { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent(true)] public BodyVelocity Velocity { get; private set; }
         /// <summary>
         /// Current <see cref="BodyAnchor"/> for this body. Tracks whether the body is grounded, the
         /// anchor point (surface normal/point/Collider2D) and exposes checks for ledges and
         /// slope limits.
         /// </summary>
-        [field: SerializeField, HeaderItem(true)] public BodyAnchor Anchor { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, Required, HideComponent(true)] public BodyAnchor Anchor { get; private set; } = new();
         /// <summary>
         /// Direction helper that represents the local forward vector used for local
         /// velocity computations and rotation helpers.
         /// </summary>
-        [field: SerializeField, HeaderItem(true)] public BodyDirection Direction { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent(true)] public BodyDirection Direction { get; private set; }
         /// <summary>
         /// Debug Data container for this body. Used to store and display useful debug information
         /// </summary>
-        [field: SerializeField, HeaderItem(false)] public BodyDebug Debug { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, HideComponent(true)] public BodyDebug Debug { get; private set; } = new();
 
 
         /// <summary>
         /// Unity Reset callback used to initialize related components when the component
         /// is first added or when Reset is invoked in the editor.
         /// </summary>
-        protected virtual void Reset() => HeaderItemAttribute.Reset(this);
+        protected virtual void Reset() => this.ResetComponents();
 
         /// <summary>
         /// Unity Awake lifecycle event. Ensures required components exist, initializes

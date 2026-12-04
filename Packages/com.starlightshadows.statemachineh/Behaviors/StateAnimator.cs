@@ -1,6 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
-using SLS.EditorUtilities.ComponentHeaders;
+using SLS.ObjectUtilities;
 using UnityEngine;
 
 namespace SLS.StateMachineUltimate

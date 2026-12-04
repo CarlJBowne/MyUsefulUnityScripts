@@ -5,7 +5,8 @@
         "SLS.GeneralUtilities",
         "SLS.EditorUtilities",
         "SLS.Polymorphs",
-        "SLS.TimeUtilities"
+        "SLS.TimeUtilities",
+        "SLS.ObjectUtilities"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

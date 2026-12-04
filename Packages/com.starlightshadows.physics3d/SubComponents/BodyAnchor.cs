@@ -247,6 +247,8 @@ namespace SLS.Physics3D
 
         public override string ToString()
         {
+            if (!Application.isPlaying) return null;
+
             string res = "";
             if (Anchored)
             {

@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using SLS.EditorUtilities.ComponentHeaders;
+using SLS.ObjectUtilities;
 using SLS.StateMachineUltimate.Timelines;
 using UnityEditor;
 using UnityEngine;
@@ -24,7 +24,7 @@ namespace SLS.StateMachineUltimate
         /// <summary>  
         /// The current <see cref="StateMachineH.State"/>. Useful for referencing this SubObject.  
         /// </summary>  
-        [field: SerializeField, HeaderItem(true)] public State State { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required] public State State { get; internal set; }
 
         /// <summary>  
         /// An indirection to access the <see cref="StateMachine"/>'s <see cref="GameObject"/> property.  
@@ -182,7 +182,7 @@ namespace SLS.StateMachineUltimate
     [RequireComponent(typeof(State))]
     public abstract class StateBehavior<T> : StateBehavior where T : Component
     {
-        [SerializeField, HeaderItem(true)] protected T CoreComp;
+        [SerializeField, HeaderComponent, Required] protected T CoreComp;
 
         protected override void OnSetup()
         {
@@ -193,8 +193,8 @@ namespace SLS.StateMachineUltimate
     [RequireComponent(typeof(State))]
     public abstract class StateBehavior<T, Y> : StateBehavior where T : Component where Y : Component
     {
-        [SerializeField, HeaderItem(true)] protected T CoreComp1;
-        [SerializeField, HeaderItem(true)] protected Y CoreComp2;
+        [SerializeField, HeaderComponent, Required] protected T CoreComp1;
+        [SerializeField, HeaderComponent, Required] protected Y CoreComp2;
 
         protected override void OnSetup()
         {
@@ -206,9 +206,9 @@ namespace SLS.StateMachineUltimate
     [RequireComponent(typeof(State))]
     public abstract class StateBehavior<T, Y, U> : StateBehavior where T : Component where Y : Component where U : Component
     {
-        [SerializeField, HeaderItem(true)] protected T CoreComp1;
-        [SerializeField, HeaderItem(true)] protected Y CoreComp2;
-        [SerializeField, HeaderItem(true)] protected U CoreComp3;
+        [SerializeField, HeaderComponent, Required] protected T CoreComp1;
+        [SerializeField, HeaderComponent, Required] protected Y CoreComp2;
+        [SerializeField, HeaderComponent, Required] protected U CoreComp3;
 
         protected override void OnSetup()
         {

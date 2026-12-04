@@ -5,9 +5,9 @@
   <Project Path="Audio.csproj" />
   <Project Path="AttributesSamples.csproj" />
   <Project Path="SLS.GeneralUtilities.csproj" />
+  <Project Path="SLS.Physics2D.csproj" />
   <Project Path="BetterHierarchy.csproj" />
   <Project Path="SLS.StateMachineUltimate.csproj" />
-  <Project Path="SLS.Physics2D.csproj" />
   <Project Path="Kybernetik.UltEvents.Editor.csproj" />
   <Project Path="EditorAttributes.csproj" />
   <Project Path="SLS.Packaging.csproj" />

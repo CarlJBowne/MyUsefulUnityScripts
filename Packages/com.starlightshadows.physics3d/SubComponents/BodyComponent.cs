@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using SLS.EditorUtilities.ComponentHeaders;
+using SLS.ObjectUtilities;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -14,9 +14,9 @@ namespace SLS.Physics3D
         /// <summary>
         /// The owning PhysicsBody instance. This will be set by calling <see cref="Init"/>.
         /// </summary>
-        [field: SerializeField, HeaderItem(true)] public MovementBody Body { get; private set; }
+        [field: SerializeField, HeaderComponent, Required] public MovementBody Body { get; private set; }
 
-        private void Reset() => HeaderItemAttribute.Reset(this);
+        private void Reset() => this.ResetComponents();
         public Rigidbody RB => Body.RB;
 
         public BodyAnchor Anchor => Body.Anchor;

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using SLS.EditorUtilities.ComponentHeaders;
+using SLS.ObjectUtilities;
 using SLS.StateMachineUltimate;
 using SLS.StateMachineUltimate.Timelines;
 using UnityEngine;
@@ -24,7 +24,7 @@ public class StateTransitions : StateTimeline
     }
 
     public List<Transition> transitions = new();
-    [field: SerializeField, HeaderItem(true, nameof(_GetAnim))] public Animator Animator { get; private set; }
+    [field: SerializeField, HeaderComponent, GetButton(nameof(_GetAnim)), Required] public Animator Animator { get; private set; }
     Animator _GetAnim() => GetComponentFromMachine<Animator>();
 
     Transition activeTransition = null;

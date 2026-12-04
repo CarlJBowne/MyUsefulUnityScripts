@@ -1,4 +1,3 @@
-using SLS.EditorUtilities.ComponentHeaders;
 using UnityEngine;
 
 namespace SLS.ObjectUtilities.Projectiles
@@ -6,8 +5,8 @@ namespace SLS.ObjectUtilities.Projectiles
     [RequireComponent(typeof(Spawnable))]
     public class Projectile : MonoBehaviour
     {
-        [field: SerializeField, HeaderItem(true)] public Spawnable spawnable { get; private set; }
-        [field: SerializeField, HeaderItem(true)] public Rigidbody rb { get; private set; }
+        [field: SerializeField, HeaderComponent, Required] public Spawnable spawnable { get; private set; }
+        [field: SerializeField, HeaderComponent, Required] public Rigidbody rb { get; private set; }
 
         public Vector3 initVelocity { get; protected set; }
         public Vector3 initPosition { get; protected set; }
@@ -18,10 +17,7 @@ namespace SLS.ObjectUtilities.Projectiles
             set => rb.linearVelocity = value;
         }
 
-        private void Reset()
-        {
-            HeaderItemAttribute.Reset(this);
-        }
+        private void Reset() => this.ResetComponents();
 
         public virtual Projectile Place(Placement placement)
         {
@@ -38,7 +34,7 @@ namespace SLS.ObjectUtilities.Projectiles
         public virtual Projectile SendAt(Placement target, float force = -1)
         {
             this.target = target;
-            if(force > 0)
+            if (force > 0)
             {
                 initVelocity = (target.Position - transform.position).normalized * force;
                 this.velocity = initVelocity;
