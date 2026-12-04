@@ -31,11 +31,10 @@ namespace SLS.ObjectUtilities.Editor
             var hiddenAtt = fieldInfo.GetCustomAttribute<HideComponentAttribute>();
             var indentAtt = fieldInfo.GetCustomAttribute<InlineComponentAttribute>();
 
-
+            UnityEngine.Object target = rootProperty.serializedObject.targetObject;
             Type rootType = fieldInfo.FieldType;
             Type objType, targetType;
             SerializedProperty referenceProperty = rootProperty;
-            bool targetIsSO = rootProperty.serializedObject.targetObject is ScriptableObject;
             ObjectField ReferenceField;
             #region Data Setup
 
@@ -104,68 +103,65 @@ namespace SLS.ObjectUtilities.Editor
                     });
             }
 
-            if ((indentAtt != null || getAtt != null || headerAtt != null) && !targetIsSO)
-            {
-                MonoBehaviour monoTarget = rootProperty.serializedObject.targetObject as MonoBehaviour;
-
-                GetButtonAttribute.ButtonElement GetButton = new(() =>
+            GetButtonAttribute.ButtonElement GetButton = null;
+            if((indentAtt != null || getAtt != null || headerAtt != null) && GetButtonAttribute.ValidContext(targetType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null))
+                GetButton = new(() =>
                 {
-                    ReferenceField.value = GetButtonAttribute.Get(monoTarget, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                    ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
                 });
 
-                if (indentAtt != null)
+            if (indentAtt != null)
+            {
+                Foldout inline = new() { text = rootProperty.displayName };
+                inline.style.marginLeft = headerAtt != null ? 16 : 0;
+                inline.BindProperty(rootProperty);
+
+                inline.DelayedBuild(() =>
                 {
-                    Foldout inline = new() { text = rootProperty.displayName };
-                    inline.style.marginLeft = headerAtt != null ? 16 : 0;
-                    inline.BindProperty(rootProperty);
+                    inline.SetupHeader(out VisualElement header, out Label label);
+                    VisualElement check = inline.Q(classes: Foldout.checkmarkUssClassName);
 
-                    inline.DelayedBuild(() =>
+                    header.Add(ReferenceField);
+                    if (GetButton != null) header.Add(GetButton);
+                    ReferenceField.labelElement.Display(false);
+
+                    ReferenceField.RegisterValueChangedCallback(ev =>
                     {
-                        inline.SetupHeader(out VisualElement header, out Label label);
-                        VisualElement check = inline.Q(classes: Foldout.checkmarkUssClassName);
-
-                        header.Add(ReferenceField);
-                        header.Add(GetButton);
-                        ReferenceField.labelElement.Display(false);
-
-                        ReferenceField.RegisterValueChangedCallback(ev =>
-                        {
-                            InspectorElement inspectorElement = new(ev.newValue);
-                            inline.Clear();
-                            inline.Add(inspectorElement);
-                            check.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
-                        });
-
-                        if (hiddenAtt != null && hiddenAtt.allowUnHide)
-                            label.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
-                            {
-                                ev.menu.AppendAction("Toggle Hide", a =>
-                                {
-                                    Component val = referenceProperty.objectReferenceValue as Component;
-                                    if (val != null)
-                                    {
-                                        val.hideFlags ^= HideFlags.HideInInspector;
-                                        UnityEditor.EditorUtility.SetDirty(val);
-                                    }
-                                });
-                            });
+                        InspectorElement inspectorElement = new(ev.newValue);
+                        inline.Clear();
+                        inline.Add(inspectorElement);
+                        check.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
                     });
-                    Primary = inline;
-                }
-                else
+
+                    if (hiddenAtt != null && hiddenAtt.allowUnHide)
+                        label.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
+                        {
+                            ev.menu.AppendAction("Toggle Hide", a =>
+                            {
+                                Component val = referenceProperty.objectReferenceValue as Component;
+                                if (val != null)
+                                {
+                                    val.hideFlags ^= HideFlags.HideInInspector;
+                                    UnityEditor.EditorUtility.SetDirty(val);
+                                }
+                            });
+                        });
+                });
+                Primary = inline;
+            }
+            else if (GetButton != null)
+            {
+                Primary = new VisualElement()
                 {
-                    Primary = new VisualElement()
-                    {
-                        style =
+                    style =
                         {
                             flexDirection = FlexDirection.Row,
                             flexGrow = 1f,
                             flexShrink = 1f
                         }
-                    };
-                    Primary.Add(ReferenceField);
-                    Primary.Add(GetButton);
-                }
+                };
+                Primary.Add(ReferenceField);
+                Primary.Add(GetButton);
             }
             else Primary = ReferenceField;
 
@@ -312,6 +308,13 @@ namespace SLS.ObjectUtilities.Editor
                 children[i].BringToFront();
             }
         }
+        public void AddDirectlyTo(VisualElement root)
+        {
+            RootElement = root;
+            root.Add(this);
+            root.Add(PropertyHolder);
+        }
+
 
         public MonoBehaviour behavior;
         public VisualElement context;

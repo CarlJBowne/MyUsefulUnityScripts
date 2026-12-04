@@ -6,12 +6,9 @@ using System.Text;
 using SLS.ObjectUtilities;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.UIElements;
 using System.Linq;
 
 #if UNITY_EDITOR
-using UnityEditor;
-using UnityEditor.UIElements;
 #endif
 
 namespace SLS.Physics3D
@@ -192,30 +189,33 @@ namespace SLS.Physics3D
 
         #region LifeCycle and Components
 
-        [field: SerializeField, HeaderComponent, Required] public Rigidbody RB { get; internal set; }
-        [field: SerializeField, HeaderComponent, Required] public Collider Collider { get; internal set; }
-        [field: SerializeField, HeaderComponent] public NavMeshAgent NavAgent { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        public Rigidbody RB { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        public Collider Collider { get; internal set; }
+        [field: SerializeField, HeaderComponent, HideComponent, InlineComponent] 
+        public NavMeshAgent NavAgent { get; internal set; }
 
         /// <summary>
         /// The current velocity container for this body. Contains both local (f/s/u) and
         /// global (x/y/z) representations and helper methods to keep them in sync.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required] public BodyVelocity Velocity { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyVelocity Velocity { get; private set; }
         /// <summary>
         /// Current <see cref="BodyAnchor"/> for this body. Tracks whether the body is grounded, the
         /// anchor point (surface normal/point/collider) and exposes checks for ledges and
         /// slope limits.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required] public BodyAnchor Anchor { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyAnchor Anchor { get; private set; } = new();
         /// <summary>
         /// Direction helper that represents the local forward vector used for local
         /// velocity computations and rotation helpers.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required] public BodyDirection Direction { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyDirection Direction { get; private set; }
         /// <summary>
         /// Debug Data container for this body. Used to store and display useful debug information
         /// </summary>
-        [field: SerializeField, HeaderComponent] public BodyDebug Debug { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, HideComponent] public BodyDebug Debug { get; private set; } = new();
 
 
         /// <summary>
@@ -381,219 +381,6 @@ namespace SLS.Physics3D
 
 #if UNITY_EDITOR
         private void OnDrawGizmos() => Debug?.DisplayGizmos();
-
-        [CustomEditor(typeof(MovementBody), true)]
-        public class Editor : UnityEditor.Editor
-        {
-            MovementBody This;
-
-            public TabView TabView;
-            public Tab ConfigTab;
-            public Tab ActiveTab;
-            public Tab DebugTab;
-
-            public Label ResolverLabel;
-            public Label LVelocityLabel;
-            public Label GVelocityLabel;
-            public Label DirectionLabel;
-            public Label RotationLabel;
-            public Label RotationQLabel;
-            public Label GroundStateLabel;
-            public Label AnchorLabel;
-
-            protected bool generateFurtherDefaults = true;
-
-            private bool _subscribedToUpdate = false;
-
-            public override VisualElement CreateInspectorGUI()
-            {
-                This = (MovementBody)target;
-
-                TabView = new();
-                MakeConfigTab();
-                MakeActiveTab();
-                MakeDebugTab();
-
-                // Setup update loop for runtime info when in Play Mode
-                void SubscribeUpdate()
-                {
-                    if (_subscribedToUpdate) return;
-                    EditorApplication.update += EditorUpdate;
-                    _subscribedToUpdate = true;
-                }
-                void UnsubscribeUpdate()
-                {
-                    if (!_subscribedToUpdate) return;
-                    EditorApplication.update -= EditorUpdate;
-                    _subscribedToUpdate = false;
-                }
-
-                // Initial subscription if playing
-                if (EditorApplication.isPlaying) SubscribeUpdate();
-                else UnsubscribeUpdate();
-
-                // When inspector is created, also ensure we react to play mode changes to start/stop updating
-                EditorApplication.playModeStateChanged += (state) =>
-                {
-                    if (state == PlayModeStateChange.EnteredPlayMode)
-                    {
-                        if (ActiveTab == null) MakeActiveTab();
-                        if (DebugTab == null) MakeDebugTab();
-                        SubscribeUpdate();
-                    }
-                    else if (state == PlayModeStateChange.ExitingPlayMode || state == PlayModeStateChange.EnteredEditMode)
-                    {
-                        if (ActiveTab != null)
-                        {
-                            TabView.Remove(ActiveTab);
-                            ActiveTab = null;
-                        }
-                        if (DebugTab != null)
-                        {
-                            TabView.Remove(DebugTab);
-                            DebugTab = null;
-                        }
-                        UnsubscribeUpdate();
-                    }
-                };
-
-                return TabView;
-            }
-
-            public virtual void MakeConfigTab()
-            {
-                ConfigTab = new("Config");
-                ConfigTab.tabHeader.style.flexGrow = 1;
-                TabView.Add(ConfigTab);
-
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(groundResolver))));
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(airResolver))));
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(resolvers))));
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(maxPhysicsSteps))));
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(defaultCheckBuffer))));
-                ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(Velocity))
-                    .FindPropertyRelative(nameof(Velocity.allowBackwards))));
-
-                Foldout AnglesFoldout = new()
-                {
-                    text = "Angle Thresholds",
-                    value = false,
-                };
-                ConfigTab.Add(AnglesFoldout);
-                SerializedProperty direction = serializedObject.FindBackingField(nameof(Direction));
-                AnglesFoldout.Add(new PropertyField(direction.FindBackingFieldRelative(nameof(Direction.angleSlope)))
-                { tooltip = "The minimum Angle from this Body's UP direction that is considered a slope rather than just a floor." });
-                AnglesFoldout.Add(new PropertyField(direction.FindBackingFieldRelative(nameof(Direction.angleStandable)))
-                { tooltip = "The maximum angle from this Body's UP direction that is considered standable." });
-                AnglesFoldout.Add(new PropertyField(direction.FindBackingFieldRelative(nameof(Direction.angleWall)))
-                { tooltip = "The minimum Angle from this Body's UP direction that is considered a wall rather than a slope." });
-                AnglesFoldout.Add(new PropertyField(direction.FindBackingFieldRelative(nameof(Direction.angleInvertedSlope)))
-                { tooltip = "The minimum Angle from this Body's UP direction that is considered an inverted slope rather than a wall." });
-                AnglesFoldout.Add(new PropertyField(direction.FindBackingFieldRelative(nameof(Direction.angleCeiling)))
-                { tooltip = "The minimum Angle from this Body's UP direction that is considered a ceiling." });
-
-                if (!generateFurtherDefaults) return;
-                SerializedProperty find = serializedObject.GetIterator();
-                find.NextVisible(true);
-                while (find.NextVisible(false)) if (find.name == nameof(Debug).BackingField()) break;
-                while (find.NextVisible(false)) ConfigTab.Add(new PropertyField(find));
-            }
-            public virtual void MakeActiveTab()
-            {
-                if (!Application.isPlaying) return;
-                ActiveTab = new("Active");
-                ActiveTab.tabHeader.style.flexGrow = 1;
-                TabView.Add(ActiveTab);
-
-                ResolverLabel = CreateDisplayRow("Resolver:");
-                LVelocityLabel = CreateDisplayRow("Local Velocity:");
-                GVelocityLabel = CreateDisplayRow("Global Velocity:");
-                DirectionLabel = CreateDisplayRow("Direction:");
-                RotationLabel = CreateDisplayRow("Rotation:");
-                RotationQLabel = CreateDisplayRow("Quaternion:");
-                GroundStateLabel = CreateDisplayRow("Ground State:");
-                AnchorLabel = CreateDisplayRow("Current Anchor:");
-            }
-            public virtual void MakeDebugTab()
-            {
-                if (!Application.isPlaying) return;
-                DebugTab = new("Debug");
-                DebugTab.tabHeader.style.flexGrow = 1;
-                TabView.Add(DebugTab);
-
-                Toggle String = new("Debug String Builder");
-                String.RegisterValueChangedCallback(ev => This.Debug.DisplayDebugString = ev.newValue);
-                DebugTab.Add(String);
-
-                Toggle Sweeps = new("Body Sweeps");
-                String.RegisterValueChangedCallback(ev => This.Debug.DisplaySweeps = ev.newValue);
-                DebugTab.Add(Sweeps);
-
-                Toggle Hits = new("Collision Normals");
-                String.RegisterValueChangedCallback(ev => This.Debug.DisplayHitNormals = ev.newValue);
-                DebugTab.Add(Hits);
-
-                Toggle Jumps = new("Jump Marker");
-                String.RegisterValueChangedCallback(ev => This.Debug.DisplayJumpMarker = ev.newValue);
-                DebugTab.Add(Jumps);
-
-                Toggle Nav = new("Closest Nav Mesh Edge");
-                String.RegisterValueChangedCallback(ev => This.Debug.DisplayClosestNavEdge = ev.newValue);
-                DebugTab.Add(Nav);
-            }
-
-            public Label CreateDisplayRow(string name)
-            {
-                VisualElement row = new();
-                row.style.flexDirection = FlexDirection.Row;
-                Label label = new(name);
-                label.style.unityFontStyleAndWeight = FontStyle.Bold;
-                label.style.width = new Length(30, LengthUnit.Percent);
-                Label result = new("Value");
-                label.style.unityFontStyleAndWeight = FontStyle.Italic;
-                result.style.width = new Length(70, LengthUnit.Percent);
-                row.Add(label);
-                row.Add(result);
-                ActiveTab.Add(row);
-                return result;
-            }
-
-            private void OnDisable()
-            {
-                if (_subscribedToUpdate)
-                {
-                    EditorApplication.update -= EditorUpdate;
-                    _subscribedToUpdate = false;
-                }
-            }
-
-            private void EditorUpdate()
-            {
-                if (serializedObject == null) return;
-                if (This == null) return;
-                if (!This.enabled) return;
-
-                // Update textual info; guard with try/catch to avoid throwing during domain reloads
-                try
-                {
-                    ResolverLabel.text = This.Resolver.GetType().Name.Replace("PhysResolver", "");
-                    LVelocityLabel.text = $" F:{This.Velocity.f}, U:{This.Velocity.u}, S:{This.Velocity.s}";
-                    GVelocityLabel.text = $" X:{This.Velocity.x}, Y:{This.Velocity.y}, Z:{This.Velocity.z}";
-                    DirectionLabel.text = This.Direction.Value.ToString("F3");
-                    RotationLabel.text = This.Direction.Rotation.ToString("F3");
-                    RotationQLabel.text = This.Direction.RotationQ.ToString("F2");
-                    GroundStateLabel.text = This.Anchor.ToString();
-                    AnchorLabel.text = This.Anchor.AnchorPoint.collider != null
-                        ? $"{This.Anchor.AnchorPoint.normal.ToString("F2")}({This.Anchor.AnchorPoint.collider.gameObject.name})"
-                        : This.Anchor.AnchorPoint.normal.ToString("F2");
-                }
-                catch
-                {
-                    // swallow exceptions during assembly reloads / domain changes
-                }
-            }
-
-        }
 #endif
     }
 }

@@ -230,8 +230,10 @@ namespace SLS.Physics2D
 
         #region LifeCycle and Components
 
-        [field: SerializeField, HeaderComponent, Required] public Rigidbody2D RB { get; internal set; }
-        [field: SerializeField, HeaderComponent, Required] public Collider2D Collider { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        public Rigidbody2D RB { get; internal set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        public Collider2D Collider { get; internal set; }
 
         /// <summary>
         /// The current velocity container for this body. Contains both local (f/s/u) and

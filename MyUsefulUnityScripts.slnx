@@ -18,6 +18,7 @@
   <Project Path="SLS.Physics3D.csproj" />
   <Project Path="SLS.TimeUtilities.csproj" />
   <Project Path="SLS.ObjectUtilities.Editor.csproj" />
+  <Project Path="SLS.Physics3D.Editor.csproj" />
   <Project Path="SLS.StateMachineUltimate.Editor.csproj" />
   <Project Path="SLS.ObjectUtilities.csproj" />
   <Project Path="SLS.ListUtilities.Editor.csproj" />

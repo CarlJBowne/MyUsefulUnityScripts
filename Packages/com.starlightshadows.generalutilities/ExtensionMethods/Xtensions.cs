@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization.Formatters.Binary;
 using UnityEngine;
+using System.Reflection;
+
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -280,4 +282,21 @@ public static class Xtensions_Types
         } while (i++ < maxSteps && start != null);
         return null;
     }
+
+    public static PropertyInfo GetFrontingProperty(this FieldInfo f)
+    {
+        return f.Name.EndsWith(">k__BackingField")
+            ? f.DeclaringType.GetProperty(f.Name.Replace(">k_BackingField", "").Replace("<", ""))
+            : null;
+    }
+    public static bool TryGetFrontingProperty(this FieldInfo f, out PropertyInfo p)
+    {
+        p = f.GetFrontingProperty();
+        return p != null;
+    }
+    public static T GetCustomAttributeInFrontOrBack<T>(this FieldInfo f) where T : Attribute
+        => f.TryGetFrontingProperty(out PropertyInfo p)
+            ? p.GetCustomAttribute<T>() ?? f.GetCustomAttribute<T>() ?? null
+            : f.GetCustomAttribute<T>() ?? null;
+
 }

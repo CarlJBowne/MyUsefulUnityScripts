@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using UnityEngine;
+using System.Linq;
+using SLS.Singletons;
+using Unity.VisualScripting;
+
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -19,22 +23,28 @@ namespace SLS.ObjectUtilities
 
         /// <summary>
         /// Resets all Decorated components; those with the following attributes.
-        /// <see cref="GetButtonAttribute"/>
-        /// <see cref="HeaderComponentAttribute"/>
-        /// <see cref="RequiredAttribute"/>
-        /// <see cref="InlineComponentAttribute"/>
+        /// <br/><see cref="GetButtonAttribute"/>
+        /// <br/><see cref="HeaderComponentAttribute"/>
+        /// <br/><see cref="RequiredAttribute"/>
+        /// <br/><see cref="InlineComponentAttribute"/>
         /// </summary>
         /// <param name="target"></param>
-        public static void ResetComponents(this MonoBehaviour target)
+        public static void ResetComponents(this UnityEngine.Object target)
         {
-            //Run through all fields with HeaderItemAttribute or PlaceInHeaderAttribute
-            FieldInfo[] fields = target.GetType().GetFields();
+            BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
+            FieldInfo[] fields = target.GetType().GetFields(flags).Where(f =>
+            {
+                if (f.GetCustomAttributeInFrontOrBack<SerializeField>() == null) return false;
+                GetButtonAttribute getAtt = f.GetCustomAttributeInFrontOrBack<GetButtonAttribute>();
+                return GetButtonAttribute.ValidContext(f.FieldType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null);
+            }).ToArray();
+
             foreach (FieldInfo field in fields)
             {
-                GetButtonAttribute getAtt = field.GetCustomAttribute<GetButtonAttribute>();
-                HideComponentAttribute hiddenAtt = field.GetCustomAttribute<HideComponentAttribute>();
-                RequiredAttribute requiredAtt = field.GetCustomAttribute<RequiredAttribute>();
-                InlineComponentAttribute inlineAtt = field.GetCustomAttribute<InlineComponentAttribute>();
+                GetButtonAttribute getAtt = field.GetCustomAttributeInFrontOrBack<GetButtonAttribute>();
+                HideComponentAttribute hiddenAtt = field.GetCustomAttributeInFrontOrBack<HideComponentAttribute>();
+                RequiredAttribute requiredAtt = field.GetCustomAttributeInFrontOrBack<RequiredAttribute>();
+                InlineComponentAttribute inlineAtt = field.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>();
 
                 GetButtonAttribute.AddBehavior addBehavior = requiredAtt != null
                     ? GetButtonAttribute.AddBehavior.AutoAdd
@@ -61,7 +71,7 @@ namespace SLS.ObjectUtilities
         /// <summary>
         /// An optional sub-location path where the attribute should look for a component, separated by / marks. <br/>
         /// </summary>
-        public string subLocation;
+        public string location;
         /// <summary>
         /// Optional name of an instance method (on the target MonoBehaviour) to call via reflection to obtain the component.
         /// The method must intake a bool to indicate whether to add the component if not found, and return the component if found or added. <br/>
@@ -78,38 +88,100 @@ namespace SLS.ObjectUtilities
         /// <param name="methodName">Optional name of a parameterless method on the target that returns a Component/GameObject/Transform to resolve the component from.</param>
         public GetButtonAttribute(string methodName = null, string subLocation = null)
         {
-            this.subLocation = subLocation;
+            this.location = subLocation;
             this.methodName = methodName;
         }
 
-        public static Component Get(MonoBehaviour target, Type componentType, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
+        public static UnityEngine.Object Get(UnityEngine.Object target, Type findType, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
         {
-            if (target == null || componentType == null) throw new ArgumentNullException();
+            if (target == null || findType == null) throw new ArgumentNullException();
 
             string accessorMethod = attribute?.methodName;
-            string subDirectory = attribute?.subLocation;
+            string subDirectory = attribute?.location;
 
-            if (accessorMethod == null || subDirectory == null)
+            if (accessorMethod != null)
             {
-                if (accessorMethod != null)
+                try
                 {
-                    try
+                    BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
+                    MethodInfo method = target.GetType().GetMethod(accessorMethod, flags);
+                    if (method != null && method.GetParameters().Length == 1)
                     {
-                        BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
-                        MethodInfo method = target.GetType().GetMethod(accessorMethod, flags);
-                        if (method != null && method.GetParameters().Length == 1)
-                        {
-                            object[] parameters = new object[] { addBehavior != AddBehavior.DontAdd };
-                            var returned = method.Invoke(target, parameters);
-                            return returned as Component;
-                        }
+                        object[] parameters = new object[] { addBehavior != AddBehavior.DontAdd };
+                        var returned = method.Invoke(target, parameters);
+                        return returned as UnityEngine.Object;
                     }
-                    catch { } // Swallow reflection exceptions and fall back to original behavior
+                    return null;
                 }
-                else if (subDirectory != null)
+                catch { return null; } // Swallow reflection exceptions and fall back to original behavior
+            }
+
+            if (typeof(GlobalAsset<>).IsAssignableFrom(findType))
+            {
+                PropertyInfo prop = findType.GetProperty("Get", BindingFlags.Public | BindingFlags.Static);
+                return prop.GetValue(null) as UnityEngine.Object;
+            }
+
+#if UNITY_EDITOR
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && subDirectory == null)
+                return ScriptableObject.FindFirstObjectByType(findType);
+#endif
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && subDirectory != null) return Resources.Load(subDirectory) as ScriptableObject;
+
+            if (typeof(MonoBehaviour).IsAssignableFrom(target.GetType()))
+            {
+                if (typeof(Component).IsAssignableFrom(findType))
                 {
+                    if (subDirectory != null)
+                    {
+                        MonoBehaviour mTarget = target as MonoBehaviour;
+                        string[] directory = subDirectory.Split('/');
+                        GameObject foundSubTarget = mTarget.gameObject;
+
+                        foreach (var d in directory)
+                        {
+                            Transform child = foundSubTarget.transform.Find(d);
+                            if (child != null) foundSubTarget = child.gameObject;
+                            else
+                            {
+                                foundSubTarget = null;
+                                break;
+                            }
+                        }
+                        if (foundSubTarget == null) foundSubTarget = mTarget.gameObject;
+                        return GetOnGameObject(foundSubTarget);
+
+
+                        
+                    }
+                    return GetOnGameObject((target as MonoBehaviour).gameObject);
+                    Component GetOnGameObject(GameObject go = null)
+                    {
+                        if (!typeof(MonoBehaviour).IsAssignableFrom(target.GetType())) return null;
+                        if (go == null) go = (target as MonoBehaviour).gameObject;
+                        Component comp = go.GetComponent(findType);
+                        if (comp != null) return comp;
+                        if (addBehavior != AddBehavior.DontAdd)
+                        {
+#if UNITY_EDITOR
+                            if (Application.isPlaying) comp = go.AddComponent(findType);
+                            else if (addBehavior == AddBehavior.AutoAdd || EditorUtility.DisplayDialog("Component Not Found", $"The component of type '{findType.Name}' was not found on GameObject '{go.name}'. Would you like to add it?", "Yes", "No"))
+                            {
+                                comp = go.AddComponent(findType);
+                                Undo.RegisterCreatedObjectUndo(comp, "Add Related Component");
+                            }
+#else
+                    comp = go.AddComponent(componentType);
+#endif
+                        }
+                        return comp;
+                    }
+                }
+                if (findType == typeof(GameObject) && subDirectory != null)
+                {
+                    MonoBehaviour mTarget = target as MonoBehaviour;
                     string[] directory = subDirectory.Split('/');
-                    GameObject foundSubTarget = target.gameObject;
+                    GameObject foundSubTarget = mTarget.gameObject;
 
                     foreach (var d in directory)
                     {
@@ -121,36 +193,37 @@ namespace SLS.ObjectUtilities
                             break;
                         }
                     }
-                    if (foundSubTarget == null) foundSubTarget = target.gameObject;
-                    return GetOnGameObject(foundSubTarget);
+                    return foundSubTarget;
                 }
             }
-            return GetOnGameObject();
 
-            Component GetOnGameObject(GameObject go = null)
-            {
-                if (go == null) go = target.gameObject;
-                Component comp = go.GetComponent(componentType);
-                if (comp != null) return comp;
-                if (addBehavior != AddBehavior.DontAdd)
-                {
-#if UNITY_EDITOR
-                    if (Application.isPlaying) comp = go.AddComponent(componentType);
-                    else if (addBehavior == AddBehavior.AutoAdd || EditorUtility.DisplayDialog("Component Not Found", $"The component of type '{componentType.Name}' was not found on GameObject '{go.name}'. Would you like to add it?", "Yes", "No"))
-                    {
-                        comp = go.AddComponent(componentType);
-                        Undo.RegisterCreatedObjectUndo(comp, "Add Related Component");
-                    }
-#else
-                    comp = go.AddComponent(componentType);
-#endif
-                }
-                return comp;
-            }
+            return null;
         }
 
+        public static bool ValidContext(Type findType, Type contextType, bool getter, bool location)
+        {
+            if (!typeof(UnityEngine.Object).IsAssignableFrom(findType)) return false;
 
-        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+            if (getter) return true;
+
+            if (typeof(GlobalAsset<>).IsAssignableFrom(findType)) return true;
+
+#if UNITY_EDITOR
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && !location) return true;
+#endif
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && location) return true;
+
+            if (typeof(MonoBehaviour).IsAssignableFrom(contextType))
+            {
+                if (typeof(Component).IsAssignableFrom(findType)) return true;
+                if (findType == typeof(GameObject) && location) return true;
+                if (typeof(ScriptableObject).IsAssignableFrom(findType) && location) return true;
+            }
+
+            return false;
+        }
+
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
 
         public enum AddBehavior
         {
@@ -198,12 +271,12 @@ namespace SLS.ObjectUtilities
     /// </summary>
     public class HeaderComponentAttribute : PropertyAttribute
     {
-        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 
     public class RequiredAttribute : PropertyAttribute
     {
-        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 
     /// <summary>
@@ -219,7 +292,7 @@ namespace SLS.ObjectUtilities
 
         public bool allowUnHide { get; private set; }
 
-        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 
     /// <summary>
@@ -230,6 +303,6 @@ namespace SLS.ObjectUtilities
         public InlineComponentAttribute(bool lockReferenceField = false) => this.lockReferenceField = lockReferenceField;
         public bool lockReferenceField { get; private set; }
 
-        public static void Reset(MonoBehaviour target) => target.ResetComponents();
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 }
