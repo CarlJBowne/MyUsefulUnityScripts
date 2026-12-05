@@ -25,11 +25,11 @@ namespace SLS.ObjectUtilities.Editor
 
         public override VisualElement CreatePropertyGUI(SerializedProperty rootProperty)
         {
-            var getAtt = fieldInfo.GetCustomAttribute<GetButtonAttribute>();
-            var requireAtt = fieldInfo.GetCustomAttribute<RequiredAttribute>();
-            var headerAtt = fieldInfo.GetCustomAttribute<HeaderComponentAttribute>();
-            var hiddenAtt = fieldInfo.GetCustomAttribute<HideComponentAttribute>();
-            var indentAtt = fieldInfo.GetCustomAttribute<InlineComponentAttribute>();
+            var getAtt = fieldInfo.GetCustomAttributeInFrontOrBack<GetButtonAttribute>();
+            var requireAtt = fieldInfo.GetCustomAttributeInFrontOrBack<RequiredAttribute>();
+            var headerAtt = fieldInfo.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>();
+            var hiddenAtt = fieldInfo.GetCustomAttributeInFrontOrBack<HideComponentAttribute>();
+            var indentAtt = fieldInfo.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>();
 
             UnityEngine.Object target = rootProperty.serializedObject.targetObject;
             Type rootType = fieldInfo.FieldType;
@@ -123,7 +123,10 @@ namespace SLS.ObjectUtilities.Editor
 
                     header.Add(ReferenceField);
                     if (GetButton != null) header.Add(GetButton);
-                    ReferenceField.labelElement.Display(false);
+                    //ReferenceField.labelElement.Display(false);
+                    label.Display(false);
+                    ReferenceField.labelElement.style.marginLeft = 1;
+                    ReferenceField.labelElement.style.marginTop = 1;
 
                     ReferenceField.RegisterValueChangedCallback(ev =>
                     {
@@ -133,19 +136,19 @@ namespace SLS.ObjectUtilities.Editor
                         check.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
                     });
 
-                    if (hiddenAtt != null && hiddenAtt.allowUnHide)
-                        label.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
-                        {
-                            ev.menu.AppendAction("Toggle Hide", a =>
-                            {
-                                Component val = referenceProperty.objectReferenceValue as Component;
-                                if (val != null)
-                                {
-                                    val.hideFlags ^= HideFlags.HideInInspector;
-                                    UnityEditor.EditorUtility.SetDirty(val);
-                                }
-                            });
-                        });
+                    //if (hiddenAtt != null && hiddenAtt.allowUnHide)
+                    //    label.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
+                    //    {
+                    //        ev.menu.AppendAction("Toggle Hide", a =>
+                    //        {
+                    //            Component val = referenceProperty.objectReferenceValue as Component;
+                    //            if (val != null)
+                    //            {
+                    //                val.hideFlags ^= HideFlags.HideInInspector;
+                    //                UnityEditor.EditorUtility.SetDirty(val);
+                    //            }
+                    //        });
+                    //    });
                 });
                 Primary = inline;
             }

@@ -24,7 +24,7 @@ namespace SLS.Physics3D
     [RequireComponent(typeof(BodyVelocity), typeof(BodyDirection), typeof(BodyAnchor))]
     public partial class MovementBody : MonoBehaviour
     {
-        protected virtual void FixedUpdate()
+        protected virtual void FixedUpdate() 
         {
             if (DISABLE_PHYSICS_BODIES) return;
 
@@ -189,40 +189,46 @@ namespace SLS.Physics3D
 
         #region LifeCycle and Components
 
-        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        [field: SerializeField, HeaderComponent, Required, HideComponent(true), InlineComponent] 
         public Rigidbody RB { get; internal set; }
-        [field: SerializeField, HeaderComponent, Required, HideComponent, InlineComponent] 
+        [field: SerializeField, HeaderComponent, Required, HideComponent(true), InlineComponent] 
         public Collider Collider { get; internal set; }
-        [field: SerializeField, HeaderComponent, HideComponent, InlineComponent] 
+        [field: SerializeField, HeaderComponent, HideComponent(true), InlineComponent] 
         public NavMeshAgent NavAgent { get; internal set; }
 
         /// <summary>
         /// The current velocity container for this body. Contains both local (f/s/u) and
         /// global (x/y/z) representations and helper methods to keep them in sync.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyVelocity Velocity { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyVelocity Velocity { get; internal set; }
         /// <summary>
         /// Current <see cref="BodyAnchor"/> for this body. Tracks whether the body is grounded, the
         /// anchor point (surface normal/point/collider) and exposes checks for ledges and
         /// slope limits.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyAnchor Anchor { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyAnchor Anchor { get; internal set; } = new();
         /// <summary>
         /// Direction helper that represents the local forward vector used for local
         /// velocity computations and rotation helpers.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyDirection Direction { get; private set; }
+        [field: SerializeField, HeaderComponent, Required, HideComponent] public BodyDirection Direction { get; internal set; }
         /// <summary>
         /// Debug Data container for this body. Used to store and display useful debug information
         /// </summary>
-        [field: SerializeField, HeaderComponent, HideComponent] public BodyDebug Debug { get; private set; } = new();
+        [field: SerializeField, HeaderComponent, HideComponent(true), InlineComponent(true)] public BodyDebug Debug { get; internal set; } = new();
 
 
         /// <summary>
         /// Unity Reset callback used to initialize related components when the component
         /// is first added or when Reset is invoked in the editor.
         /// </summary>
-        protected virtual void Reset() => this.ResetComponents();
+        protected virtual void Reset()
+        {
+            this.ResetComponents();
+            Velocity.Body = this;
+            Direction.Body = this;
+            Anchor.Body = this;
+        }
 
         /// <summary>
         /// Unity Awake lifecycle event. Ensures required components exist, initializes

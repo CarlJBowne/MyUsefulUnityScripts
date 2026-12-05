@@ -14,9 +14,8 @@ namespace SLS.Physics3D
         /// <summary>
         /// The owning PhysicsBody instance. This will be set by calling <see cref="Init"/>.
         /// </summary>
-        [field: SerializeField, HeaderComponent, Required] public MovementBody Body { get; private set; }
+        [field: SerializeField, Required] public MovementBody Body { get; internal set; }
 
-        private void Reset() => this.ResetComponents();
         public Rigidbody RB => Body.RB;
 
         public BodyAnchor Anchor => Body.Anchor;
@@ -35,6 +34,7 @@ namespace SLS.Physics3D
 
         protected void Print(Func<string> value)
         {
+            if (Body.Debug == null) return;
 #if UNITY_EDITOR
             if (!Body.Debug.DisplayDebugString) return;
             Body.Debug.AppendLine(value?.Invoke());

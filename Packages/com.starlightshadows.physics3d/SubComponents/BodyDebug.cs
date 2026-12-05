@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using SLS.ObjectUtilities;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
@@ -11,6 +12,8 @@ namespace SLS.Physics3D
     [System.Serializable]
     public class BodyDebug : BodyComponent
     {
+        private void Reset() => this.ResetComponents();
+
 #if UNITY_EDITOR
 
         public bool DisplayDebugString
@@ -43,7 +46,7 @@ namespace SLS.Physics3D
             get => SweepsThisUpdate != null;
             set => SweepsThisUpdate = value ? new() : null;
         }
-        public List<SweepTestDisplay> SweepsThisUpdate;
+        public List<SweepTestDisplay> SweepsThisUpdate { get; set; }
         public void Add(SweepTestDisplay v)
         {
             if (!DisplaySweeps) return;
@@ -68,7 +71,7 @@ namespace SLS.Physics3D
             set => HitNormalsThisUpdate = value ? new() : null;
         }
         public int maxHitDisplays = 15;
-        public List<HitNormalDisplay> HitNormalsThisUpdate;
+        public List<HitNormalDisplay> HitNormalsThisUpdate { get; set; }
         public void Add(HitNormalDisplay v)
         {
             if (!DisplayHitNormals) return;
@@ -94,9 +97,9 @@ namespace SLS.Physics3D
         }
 
         public bool DisplayJumpMarker;
-        public Vector3 JumpMarkerPos1;
-        public Vector3 JumpMarkerPos2;
-        public Vector3 JumpMarkerPos3;
+        public Vector3 JumpMarkerPos1 { get; set; }
+        public Vector3 JumpMarkerPos2 { get; set; }
+        public Vector3 JumpMarkerPos3 { get; set; }
         public void PlaceJumpMarker(float targetHeight, float jumpHeight)
         {
             if (!DisplayJumpMarker) return;

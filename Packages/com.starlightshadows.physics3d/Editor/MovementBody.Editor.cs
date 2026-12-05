@@ -114,7 +114,12 @@ namespace SLS.Physics3D.Editor
             ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(MovementBody.resolvers))));
             ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(MovementBody.maxPhysicsSteps))));
             ConfigTab.Add(new PropertyField(serializedObject.FindBackingField(nameof(MovementBody.defaultCheckBuffer))));
-            ConfigTab.Add(new PropertyField(new SerializedObject(serializedObject.FindBackingField(nameof(MovementBody.Velocity)).objectReferenceValue).FindBackingField(nameof(MovementBody.Velocity.allowBackwards))));
+
+            SerializedObject velocity = new(serializedObject.FindBackingField(nameof(MovementBody.Velocity)).objectReferenceValue);
+            Toggle allowBackwordsToggle = new("Allow Backwards Velocity");
+            allowBackwordsToggle.BindProperty(velocity.FindProperty(nameof(BodyVelocity.allowBackwards)));
+            ConfigTab.Add(allowBackwordsToggle);
+
 
             Foldout AnglesFoldout = new()
             {
@@ -123,16 +128,30 @@ namespace SLS.Physics3D.Editor
             };
             ConfigTab.Add(AnglesFoldout);
             SerializedObject direction = new(serializedObject.FindBackingField(nameof(MovementBody.Direction)).objectReferenceValue);
-            AnglesFoldout.Add(new PropertyField(direction.FindBackingField(nameof(MovementBody.Direction.angleSlope)))
-            { tooltip = "The minimum Angle from this Body's UP direction that is considered a slope rather than just a floor." });
-            AnglesFoldout.Add(new PropertyField(direction.FindBackingField(nameof(MovementBody.Direction.angleStandable)))
-            { tooltip = "The maximum angle from this Body's UP direction that is considered standable." });
-            AnglesFoldout.Add(new PropertyField(direction.FindBackingField(nameof(MovementBody.Direction.angleWall)))
-            { tooltip = "The minimum Angle from this Body's UP direction that is considered a wall rather than a slope." });
-            AnglesFoldout.Add(new PropertyField(direction.FindBackingField(nameof(MovementBody.Direction.angleInvertedSlope)))
-            { tooltip = "The minimum Angle from this Body's UP direction that is considered an inverted slope rather than a wall." });
-            AnglesFoldout.Add(new PropertyField(direction.FindBackingField(nameof(MovementBody.Direction.angleCeiling)))
-            { tooltip = "The minimum Angle from this Body's UP direction that is considered a ceiling." });
+
+            void MakeAngleField(string name, string prop, string tooltip)
+            {
+                FloatField field = new()
+                {
+                    label = name,
+                    tooltip = tooltip
+                };
+                field.BindProperty(direction.FindBackingField(prop));
+                AnglesFoldout.Add(field);
+            }
+            MakeAngleField("Slope", nameof(BodyDirection.angleSlope), 
+                "The minimum Angle from this Body's UP direction that is considered a slope rather than just a floor.");
+            MakeAngleField("Standable", nameof(BodyDirection.angleStandable),
+                "The minimum Angle from this Body's UP direction that is considered standable.");
+            MakeAngleField("Wall", nameof(BodyDirection.angleWall),
+                "The minimum Angle from this Body's UP direction that is considered a wall rather than a slope.");
+            MakeAngleField("OverSlope", nameof(BodyDirection.angleInvertedSlope),
+                "The minimum Angle from this Body's UP direction that is considered an inverted slope rather than a wall.");
+            MakeAngleField("Ceiling", nameof(BodyDirection.angleCeiling),
+                "The minimum Angle from this Body's UP direction that is considered a ceiling.");
+
+            //SerializedObject debug = new(serializedObject.FindBackingField(nameof(MovementBody.Debug)).objectReferenceValue);
+            //ConfigTab.Add(new PropertyField(debug.FindProperty(nameof(BodyDebug.maxHitDisplays))));
 
             if (!generateFurtherDefaults) return;
             SerializedProperty find = serializedObject.GetIterator();
