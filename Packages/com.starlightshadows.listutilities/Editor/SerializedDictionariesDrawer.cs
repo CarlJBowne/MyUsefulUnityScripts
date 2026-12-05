@@ -1,11 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using SLS.EditorUtilities;
+using SLS.ListUtilities;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using SLS.ListUtilities;
-using SLS.EditorUtilities;
+using static SLS.ListUtilities.Editor.HashedListDrawer;
 
 namespace SLS.ListUtilities.Editor
 {
@@ -26,10 +27,10 @@ namespace SLS.ListUtilities.Editor
             return Display;
         }
 
-        public class ListDrawer<TK, TV> : SuperList<ListDrawer<TK, TV>, ItemDrawer<TK, TV>, KeyValuePair<TK, TV>>
+        public class ListDrawer<TK, TV> : SuperList
         {
             public ListDrawer(SerializedProperty rootProperty, ILookupTable literal, bool BindImmediately = true)
-                : base(rootProperty, true)
+                : base(rootProperty)
             {
                 LookupTable = literal;
 
@@ -55,6 +56,8 @@ namespace SLS.ListUtilities.Editor
             public ILookupTable LookupTable { get; private set; }
             public SerializedProperty KeysProperty { get; private set; }
             public SerializedProperty ValuesProperty { get; private set; }
+
+            public override Type ItemType { get; set; } = typeof(ItemDrawer<TK, TV>);
 
             public override void BuildItems()
             {
@@ -129,7 +132,7 @@ namespace SLS.ListUtilities.Editor
             {
                 if (items != null)
                 {
-                    foreach (ItemDrawer<TK, TV> el in items) collectionBackground.Remove(el);
+                    foreach (SuperListItem el in items) collectionBackground.Remove(el);
                     items.Clear();
                 }
 
@@ -161,9 +164,10 @@ namespace SLS.ListUtilities.Editor
 
 
         }
-        public class ItemDrawer<TK, TV> : SuperListItem<ListDrawer<TK, TV>, ItemDrawer<TK, TV>, KeyValuePair<TK, TV>>
+        public class ItemDrawer<TK, TV> : SuperListItem
         {
             public ItemDrawer(ListDrawer<TK, TV> parentList, int Index) : base(parentList, Index) { }
+            public new ListDrawer<TK, TV> parent => (ListDrawer<TK, TV>)base.parent;
 
             protected override void BindProperty()
             {
@@ -366,10 +370,10 @@ namespace SLS.ListUtilities.Editor
             return Display;
         }
 
-        public class ListDrawer<T> : SuperList<ListDrawer<T>, ItemDrawer<T>, T>
+        public class ListDrawer<T> : SuperList
         {
             public ListDrawer(SerializedProperty rootProperty, ILookupTable literal, bool BindImmediately = true)
-                : base(rootProperty, true)
+                : base(rootProperty)
             {
                 LookupTable = literal;
 
@@ -401,6 +405,8 @@ namespace SLS.ListUtilities.Editor
             public SerializedProperty KeysProperty { get; private set; }
             public SerializedProperty HashesProperty { get; private set; }
             public SerializedProperty ValuesProperty { get; private set; }
+
+            public override Type ItemType { get; set; } = typeof(ItemDrawer<T>);
 
             public override void BuildItems()
             {
@@ -483,7 +489,7 @@ namespace SLS.ListUtilities.Editor
             {
                 if (items != null)
                 {
-                    foreach (ItemDrawer<T> el in items) collectionBackground.Remove(el);
+                    foreach (SuperListItem el in items) collectionBackground.Remove(el);
                     items.Clear();
                 }
                 if (KeysProperty is null || HashesProperty is null || ValuesProperty is null) return;
@@ -517,9 +523,10 @@ namespace SLS.ListUtilities.Editor
 
 
         }
-        public class ItemDrawer<T> : SuperListItem<ListDrawer<T>, ItemDrawer<T>, T>
+        public class ItemDrawer<T> : SuperListItem
         {
             public ItemDrawer(ListDrawer<T> parentList, int Index) : base(parentList, Index) { }
+            public new ListDrawer<T> parent => (ListDrawer<T>)base.parent;
 
             protected override void BindProperty()
             {

@@ -2,15 +2,16 @@
 using System.Collections.Generic;
 using System.Text;
 using NUnit.Framework;
+using SLS.EditorUtilities;
+using SLS.ListUtilities.Editor;
 using SLS.StateMachineUltimate.Editor;
 using SLS.StateMachineUltimate.Timelines;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
 using static SLS.StateMachineUltimate.Timelines.TimedEvents;
-using SLS.ListUtilities.Editor;
-using SLS.EditorUtilities;
 
 namespace SLS.StateMachineUltimate.Timelines.Editor
 {
@@ -72,13 +73,15 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
 
 
 
-        internal class ListDrawer : SuperList<ListDrawer, ItemDrawer, TimedEvent>
+        internal class ListDrawer : SuperList
         {
             public ListDrawer(SerializedProperty listProperty) : base(listProperty)
             {
                 BuildBasicElements();
                 BindProperty(listProperty);
             }
+
+            public override Type ItemType { get; set; } = typeof(ItemDrawer);
 
             public override bool allowReorder => false;
 
@@ -101,7 +104,7 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
                     if (index == items.Count - 1) return;
                     for (; dest < items.Count - 1; dest++)
                     {
-                        if (ev.newValue < items[index + 1].TimeProp.floatValue) break;
+                        if (ev.newValue < ((ItemDrawer)items[index + 1]).TimeProp.floatValue) break;
                     }
                     if (dest == index) return;
                 }
@@ -109,13 +112,13 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
                 {
                     if (ev.newValue < 0)
                     {
-                        items[index].TimeProp.floatValue = 0;
-                        items[index].TimeField.SetValueWithoutNotify(0);
+                        ((ItemDrawer)items[index]).TimeProp.floatValue = 0;
+                        ((ItemDrawer)items[index]).TimeField.SetValueWithoutNotify(0);
                     }
                     if (index == 0) return;
                     for (; dest > 0; dest--)
                     {
-                        if (ev.newValue > items[index - 1].TimeProp.floatValue) break;
+                        if (ev.newValue > ((ItemDrawer)items[index - 1]).TimeProp.floatValue) break;
                     }
                 }
 
@@ -137,11 +140,13 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
             public Action PostBuildAction;
 
         }
-        internal class ItemDrawer : SuperListItem<ListDrawer, ItemDrawer, TimedEvent>
+        internal class ItemDrawer : SuperListItem
         {
             public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index)
             {
             }
+
+            public new ListDrawer parent => (ListDrawer)base.parent;
 
             public SerializedProperty TimeProp { get; private set; }
             public FloatField TimeField { get; private set; }

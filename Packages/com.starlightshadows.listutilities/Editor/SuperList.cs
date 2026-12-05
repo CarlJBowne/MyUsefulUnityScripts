@@ -14,15 +14,9 @@ using SLS.EditorUtilities;
 namespace SLS.ListUtilities.Editor
 {
     /// <summary>
-    /// A <see cref="VisualElement"/> that displays and manages a completely-customizable List.<br/>
-    /// When derived from, should be paired with a derived form of <see cref="SuperListItem{LIST, ITEM, VALUE}"/>
+    /// A <see cref="VisualElement"/> that displays and manages a completely-customizable List.
     /// </summary>
-    /// <typeparam name="LIST">Concrete SuperList type.</typeparam>
-    /// <typeparam name="ITEM">Concrete SuperListItem type.</typeparam>
-    /// <typeparam name="VALUE">Underlying value type stored in the serialized array.</typeparam>
-    public class SuperList<LIST, ITEM, VALUE> : VisualElement
-        where LIST : SuperList<LIST, ITEM, VALUE>
-        where ITEM : SuperListItem<LIST, ITEM, VALUE>
+    public class SuperList : VisualElement
     {
         #region Initialization
         /// <summary>
@@ -31,10 +25,11 @@ namespace SLS.ListUtilities.Editor
         /// In Derived constructors, call BuildBasicElements(), and any BindProperty() function that establishes the Data sources and ends with FinishBind().
         /// </summary>
         /// <param name="rootProperty">The serialized array property to represent.</param>
-        /// <param name="HeaderOverride">Optional factory to provide a custom header instance.</param>
-        protected SuperList(SerializedProperty rootProperty, bool Override = true)
+        /// <param name="Override">When true, derived classes handle element creation and binding themselves.</param>
+        protected SuperList(SerializedProperty rootProperty, bool Override = true, Type itemTypeOverride = null)
         {
             if (Override) return;
+            if (itemTypeOverride != null) ItemType = itemTypeOverride;
             BuildBasicElements();
             BindProperty(rootProperty);
         }
@@ -45,8 +40,8 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         protected void BuildBasicElements()
         {
-            header = new Header(this as LIST).AddTo(this);
-            Selection = new(this as LIST);
+            header = new Header(this).AddTo(this);
+            Selection = new(this);
             collectionBackground = new VisualElement().AddTo(this, b =>
             {
                 b.name = "superlist-collection";
@@ -74,7 +69,7 @@ namespace SLS.ListUtilities.Editor
             /// <param name="showAddbutton">Whether to show the add (+) button.</param>
             /// <param name="showDeleteButton">Whether to show the delete (-) button.</param>
             /// <param name="disableCounter">Whether to disable the size counter field.</param>
-            public Header(LIST Parent)
+            public Header(SuperList Parent)
             {
                 parent = Parent;
 
@@ -194,7 +189,7 @@ namespace SLS.ListUtilities.Editor
             /// <summary>
             /// The SuperList instance that owns this header.
             /// </summary>
-            new public LIST parent { get; protected set; }
+            new public SuperList parent { get; protected set; }
             /// <summary>
             /// The Visual Foldout Parent used to hook into the Prefab System.
             /// </summary>
@@ -341,9 +336,13 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         public SerializedProperty property { get; protected set; }
         /// <summary>
+        /// Runtime type used to create each item visual. Must derive from <see cref="SuperListItem"/> and expose a public constructor accepting the owning list and item index.
+        /// </summary>
+        public virtual Type ItemType { get; set; } = typeof(SuperListItem);
+        /// <summary>
         /// The visual item holders currently displayed by the list. The index/order matches the serialized array.
         /// </summary>
-        public List<ITEM> items { get; protected set; } = new();
+        public List<SuperListItem> items { get; protected set; } = new();
 
         #endregion
 
@@ -435,13 +434,11 @@ namespace SLS.ListUtilities.Editor
                         targetProperty.objectReferenceValue = null;
                         break;
                     case SerializedPropertyType.ManagedReference:
-                        try { targetProperty.managedReferenceValue = Activator.CreateInstance(typeof(VALUE)); }
+                        try { targetProperty.managedReferenceValue = 
+                                Activator.CreateInstance(Type.GetType(targetProperty.managedReferenceFullTypename)); }
                         catch { targetProperty.managedReferenceValue = null; }
                         break;
-                    default:
-                        // Try managed reference as fallback
-                        try { targetProperty.managedReferenceValue = Activator.CreateInstance(typeof(VALUE)); } catch { }
-                        break;
+                    default: break;
                 }
             }
             else
@@ -632,13 +629,13 @@ namespace SLS.ListUtilities.Editor
         }
 
         /// <summary>
-        /// Removes the ITEM visual from the list UI and internal collection. <br/>
+        /// Removes an item visual from the list UI and internal collection. <br/>
         /// Functionally pointless because it just Builds Items anyway. <br/>
         /// Maybe make use of this later if I can be arsed to figure out how to properly update things without destroying them.
         /// </summary>
         /// <param name="I">The item instance to remove.</param>
         [Obsolete]
-        public virtual void RemoveItemElement(ITEM I)
+        public virtual void RemoveItemElement(SuperListItem I)
         {
             if (items == null || I == null) return;
 
@@ -689,7 +686,7 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         /// <param name="item">Item instance to move.</param>
         /// <param name="delta">Relative movement (-1, +1 etc.).</param>
-        public void MoveItem(ITEM item, int delta)
+        public void MoveItem(SuperListItem item, int delta)
         {
             if (!allowReorder) return;
             if (property == null) return;
@@ -801,8 +798,8 @@ namespace SLS.ListUtilities.Editor
         public ListSelection Selection { get; private set; }
         public class ListSelection
         {
-            public ListSelection(LIST l) => list = l;
-            private LIST list;
+            public ListSelection(SuperList l) => list = l;
+            private SuperList list;
             public int Count { get; private set; } = 0;
             int listCount => list.items.Count;
 
@@ -875,13 +872,18 @@ namespace SLS.ListUtilities.Editor
         #endregion
 
         /// <summary>
-        /// Creates and registers an ITEM visual for the element at the given index.
-        /// The ITEM type must Acquire its information in the overridden BindProperty function based on the ID given.
+        /// Creates and registers an item visual for the element at the given index.
+        /// The configured ItemType acquires its information in BindProperty based on the ID given.
         /// </summary>
         /// <param name="ID">Index of the array element to create a visual for.</param>
         public void CreateItemElement(int ID)
         {
-            ITEM holder = Activator.CreateInstance(typeof(ITEM), this as LIST, ID) as ITEM;
+            if (ItemType == null) throw new InvalidOperationException("ItemType must be set before creating list items.");
+            if (!typeof(SuperListItem).IsAssignableFrom(ItemType))
+                throw new InvalidOperationException($"ItemType '{ItemType}' must derive from {nameof(SuperListItem)}.");
+
+            SuperListItem holder = Activator.CreateInstance(ItemType, this, ID) as SuperListItem
+                ?? throw new InvalidOperationException($"Could not create an item of type '{ItemType}'.");
 
             items.Add(holder);
             collectionBackground.Add(holder);
@@ -932,23 +934,17 @@ namespace SLS.ListUtilities.Editor
         }
     }
     /// <summary>
-    /// A <see cref="VisualElement"/> that displays the individual items in a <see cref="SuperList{LIST, ITEM, VALUE}"/>.<br/>
-    /// When derived from, should be paired with a derived form of <see cref="SuperList{LIST, ITEM, VALUE}"/>
+    /// A <see cref="VisualElement"/> that displays an individual item in a <see cref="SuperList"/>.
     /// </summary>
-    /// <typeparam name="LIST">Concrete SuperList type.</typeparam>
-    /// <typeparam name="ITEM">Concrete SuperListItem type.</typeparam>
-    /// <typeparam name="VALUE">Underlying value type stored in the serialized array.</typeparam>
-    public class SuperListItem<LIST, ITEM, VALUE> : VisualElement
-        where LIST : SuperList<LIST, ITEM, VALUE>
-        where ITEM : SuperListItem<LIST, ITEM, VALUE>
+    public class SuperListItem : VisualElement
     {
         #region Initialization
         /// <summary>
         /// Unlike the SuperList itself, it is not recommended to override the constructor heavily. Instead, simply override BindProperty() and get all the data sources from the SuperList.
         /// </summary>
-        /// <param name="parentList"></param>
-        /// <param name="Index"></param>
-        protected SuperListItem(LIST parentList, int Index)
+        /// <param name="parentList">The list that owns this item.</param>
+        /// <param name="Index">Index of the represented array element.</param>
+        public SuperListItem(SuperList parentList, int Index)
         {
             this.parent = parentList;
             this.Index = Index;
@@ -1007,7 +1003,7 @@ namespace SLS.ListUtilities.Editor
                     {
                         try
                         {
-                            parent.MoveItem(this as ITEM, delta);
+                            parent.MoveItem(this, delta);
                         }
                         catch { /* defensive: swallow */ }
                         evt.StopPropagation();
@@ -1061,9 +1057,9 @@ namespace SLS.ListUtilities.Editor
 
         #region Data
         /// <summary>
-        /// The parent <see cref="SuperList{LIST, ITEM, VALUE}"/> that owns this Item.
+        /// The parent <see cref="SuperList"/> that owns this Item.
         /// </summary>
-        new public LIST parent { get; protected set; }
+        new public SuperList parent { get; protected set; }
         /// <summary>
         /// The serialized property tied to the item this element represents.
         /// </summary>
@@ -1170,7 +1166,7 @@ namespace SLS.ListUtilities.Editor
         {
             if (parent == null) return;
             parent.DeletePropertySlotAt(Index);
-            //parent.RemoveItemElement(this as ITEM);
+            //parent.RemoveItemElement(this);
             parent.BuildItems();
             parent.TryForceRefreshPrefabMarkers();
         }
@@ -1283,20 +1279,5 @@ namespace SLS.ListUtilities.Editor
     }
 
 
-    /// <summary>
-    /// A basic example of the highly customizable <see cref="SuperList{LIST, ITEM, VALUE}"/> made for basic objects.
-    /// </summary>
-    /// <typeparam name="T">The type this list will hold.</typeparam>
-    public class SuperList<T> : SuperList<SuperList<T>, SuperListItem<T>, T>
-    {
-        public SuperList(SerializedProperty listProperty, Func<Header> HeaderOverride = null) : base(listProperty, false) { }
-    }
-    /// <summary>
-    /// A basic example of the highly customizable <see cref="SuperListItem{LIST, ITEM, VALUE}{LIST, ITEM, VALUE}"/> made for basic objects.
-    /// </summary>
-    /// <typeparam name="T">The type this list will hold.</typeparam>
-    public class SuperListItem<T> : SuperListItem<SuperList<T>, SuperListItem<T>, T>
-    {
-        public SuperListItem(SuperList<T> parentList, int Index) : base(parentList, Index) { }
-    }
+
 }

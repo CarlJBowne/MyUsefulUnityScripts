@@ -11,6 +11,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Polymorph;
+using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
 
 public class PolymorphEditors
 {
@@ -360,13 +361,14 @@ public class PolymorphEditors
         }
     }
 
-    public class ListDrawer : SuperList<ListDrawer, ListDrawer.ItemDrawer, Polymorph>
+    public class ListDrawer : SuperList
     {
         protected SerializedProperty rootProperty;
         protected FieldInfo fieldInfo;
         public Type baseType;
 
-        public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) : base(rootProperty)
+        public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) 
+            : base(rootProperty)
         {
             this.fieldInfo = fieldInfo;
 
@@ -388,6 +390,9 @@ public class PolymorphEditors
             header.Bind(input);
             FinishBind();
         }
+
+        public override Type ItemType { get; set; } = typeof(ItemDrawer);
+
         public override bool allowCounterEdit => false;
         public override bool Expanded
         {
@@ -412,9 +417,10 @@ public class PolymorphEditors
             Selection.Select(newID);
         }
 
-        public class ItemDrawer : SuperListItem<ListDrawer, ItemDrawer, Polymorph>
+        public class ItemDrawer : SuperListItem
         {
             public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index) { }
+            public new ListDrawer parent => (ListDrawer)base.parent;
             public override VisualElement Content()
             {
                 HeaderDrawer result = new(property);
@@ -432,7 +438,7 @@ public class PolymorphEditors
         }
 
     }
-    public class DictionaryDrawer : SuperList<DictionaryDrawer, DictionaryDrawer.ItemDrawer, NameHashValueTrio<Polymorph>>
+    public class DictionaryDrawer : SuperList
     {
         private readonly FieldInfo fieldInfo;
         private readonly Type targetBaseType;
@@ -441,7 +447,7 @@ public class PolymorphEditors
         public SerializedProperty HashesProperty { get; private set; }
         public SerializedProperty ValuesProperty { get; private set; }
 
-        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) : base(rootProperty, true)
+        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) : base(rootProperty)
         {
             this.fieldInfo = fieldInfo;
 
@@ -472,6 +478,7 @@ public class PolymorphEditors
             FinishBind();
         }
 
+        public override Type ItemType { get; set; } = typeof(ItemDrawer);
         public override int CurrentSize => ValuesProperty != null ? ValuesProperty.arraySize : 0;
 
         public override bool allowCounterEdit => false;
@@ -622,9 +629,10 @@ public class PolymorphEditors
             }
         }
 
-        public class ItemDrawer : SuperListItem<DictionaryDrawer, ItemDrawer, NameHashValueTrio<Polymorph>>
+        public class ItemDrawer : SuperListItem
         {
             public ItemDrawer(DictionaryDrawer parentList, int Index) : base(parentList, Index) { }
+            public new DictionaryDrawer parent => (DictionaryDrawer)base.parent;
 
             protected override void BindProperty()
             {

@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
 using static SLS.ObjectUtilities.Editor.ComponentDecoratorEditor;
 
 namespace SLS.ObjectUtilities.Editor
@@ -748,9 +749,9 @@ namespace SLS.ObjectUtilities.Editor
 
 
 
-        public class SuperList : SuperList<SuperList, SuperListItem, UnityEngine.Object>
+        public class SuperList : SLS.ListUtilities.Editor.SuperList
         {
-            public SuperList(SerializedProperty rootProperty, Type unityType, Type interfaceType, UnityEngine.Object[] targets) : base(rootProperty, true)
+            public SuperList(SerializedProperty rootProperty, Type unityType, Type interfaceType, UnityEngine.Object[] targets) : base(rootProperty)
             {
                 BuildBasicElements();
                 this.rootProperty = rootProperty;
@@ -762,10 +763,12 @@ namespace SLS.ObjectUtilities.Editor
                 header.RegisterCallback<DragPerformEvent>(OnDragPerform);
             }
 
+            public override Type ItemType { get; set; } = typeof(SuperListItem);
+
             protected override void AddButtonPressed()
             {
                 base.AddButtonPressed();
-                items[items.Count - 1].OpenPicker(worldBound);
+                ((SuperListItem)items[items.Count - 1]).OpenPicker(worldBound);
             }
 
             void OnDragUpdated(DragUpdatedEvent evt)
@@ -861,9 +864,10 @@ namespace SLS.ObjectUtilities.Editor
             public UnityEngine.Object[] targets { get; private set; }
 
         }
-        public class SuperListItem : SuperListItem<SuperList, SuperListItem, UnityEngine.Object>
+        public class SuperListItem : SLS.ListUtilities.Editor.SuperListItem
         {
             public SuperListItem(SuperList parentList, int Index) : base(parentList, Index) { }
+            public new SuperList parent => (SuperList)base.parent;
 
             InterfaceObjectField objectField;
 
