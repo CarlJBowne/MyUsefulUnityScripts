@@ -36,6 +36,7 @@ namespace SLS.ObjectUtilities.Editor
             Type objType, targetType;
             SerializedProperty referenceProperty = rootProperty;
             ObjectField ReferenceField;
+            string globalID = $"{target.GetType()}_{referenceProperty}";
             #region Data Setup
 
             if (typeof(UnityEngine.Object).IsAssignableFrom(fieldInfo.FieldType))
@@ -73,12 +74,17 @@ namespace SLS.ObjectUtilities.Editor
             #endregion
             ReferenceField.style.flexGrow = 1f;
             ReferenceField.style.flexShrink = 1f;
+            ReferenceField.labelElement.ShrinkToTextWidth(0);
+
 
             VisualElement Primary, final;
 
 
             if (hiddenAtt != null)
             {
+                if (ReferenceField.value != null && (!SessionDecorState.Get(globalID).unhidden || !hiddenAtt.allowUnHide))
+                    ReferenceField.value.hideFlags |= HideFlags.HideInInspector;
+
                 ReferenceField.RegisterCallbackOnce<MouseOverEvent>(ev =>
                 {
                     ReferenceField.RegisterValueChangedCallback(ev =>
@@ -89,22 +95,22 @@ namespace SLS.ObjectUtilities.Editor
                     });
                 });
                 if (hiddenAtt.allowUnHide)
-                    ReferenceField.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
+                    ReferenceField.AddManipulator(new ContextualMenuManipulator(ev =>
                     {
                         ev.menu.AppendAction("Toggle Hide", a =>
                         {
-                            Component val = referenceProperty.objectReferenceValue as Component;
-                            if (val != null)
-                            {
-                                val.hideFlags ^= HideFlags.HideInInspector;
-                                UnityEditor.EditorUtility.SetDirty(val);
-                            }
+                            UnityEngine.Object target = referenceProperty.objectReferenceValue;
+                            if (target == null) return;
+
+                            target.hideFlags ^= HideFlags.HideInInspector;
+                            SessionDecorState.SetUnHidden(globalID, !target.hideFlags.HasFlag(HideFlags.HideInInspector));
+                            UnityEditor.EditorUtility.SetDirty(target);
                         });
-                    });
+                    }));
             }
 
             GetButtonAttribute.ButtonElement GetButton = null;
-            if((indentAtt != null || getAtt != null || headerAtt != null) && GetButtonAttribute.ValidContext(targetType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null))
+            if ((indentAtt != null || getAtt != null || headerAtt != null) && GetButtonAttribute.ValidContext(targetType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null))
                 GetButton = new(() =>
                 {
                     ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
@@ -112,20 +118,16 @@ namespace SLS.ObjectUtilities.Editor
 
             if (indentAtt != null)
             {
-                Foldout inline = new() { text = rootProperty.displayName };
-                inline.style.marginLeft = headerAtt != null ? 16 : 0;
-                inline.BindProperty(rootProperty);
+                Foldout inline = new() { text = rootProperty.displayName, value = SessionDecorState.Get(globalID).unfolded };
+                inline.RegisterValueChangedCallback(ev => SessionDecorState.SetUnfolded(globalID, ev.newValue));
 
-                inline.DelayedBuild(() =>
+                inline.DelayedBuild((f, r) =>
                 {
-                    inline.SetupHeader(out VisualElement header, out Label label);
-                    VisualElement check = inline.Q(classes: Foldout.checkmarkUssClassName);
+                    r.toggle.Add(ReferenceField);
+                    if (GetButton != null) r.toggle.Add(GetButton);
 
-                    header.Add(ReferenceField);
-                    if (GetButton != null) header.Add(GetButton);
-                    //ReferenceField.labelElement.Display(false);
-                    label.Display(false);
-                    ReferenceField.labelElement.style.marginLeft = 1;
+                    r.label.Display(false);
+                    ReferenceField.labelElement.style.marginLeft = 0;
                     ReferenceField.labelElement.style.marginTop = 1;
 
                     ReferenceField.RegisterValueChangedCallback(ev =>
@@ -133,22 +135,9 @@ namespace SLS.ObjectUtilities.Editor
                         InspectorElement inspectorElement = new(ev.newValue);
                         inline.Clear();
                         inline.Add(inspectorElement);
-                        check.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
+                        r.checkmark.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
                     });
 
-                    //if (hiddenAtt != null && hiddenAtt.allowUnHide)
-                    //    label.RegisterCallback<ContextualMenuPopulateEvent>(ev =>
-                    //    {
-                    //        ev.menu.AppendAction("Toggle Hide", a =>
-                    //        {
-                    //            Component val = referenceProperty.objectReferenceValue as Component;
-                    //            if (val != null)
-                    //            {
-                    //                val.hideFlags ^= HideFlags.HideInInspector;
-                    //                UnityEditor.EditorUtility.SetDirty(val);
-                    //            }
-                    //        });
-                    //    });
                 });
                 Primary = inline;
             }
@@ -216,6 +205,26 @@ namespace SLS.ObjectUtilities.Editor
             }
 
             return final ?? base.CreatePropertyGUI(rootProperty);
+        }
+
+        internal static class SessionDecorState
+        {
+            public static (bool unhidden, bool unfolded) Get(string id) =>
+                dict.TryGetValue(id, out (bool unhidden, bool unfolded) target) ? target : new();
+            public static void SetUnfolded(string id, bool value)
+            {
+                if (!dict.TryGetValue(id, out (bool unhidden, bool unfolded) target)) target = new();
+                target.unfolded = value;
+                dict[id] = target;
+            }
+            public static void SetUnHidden(string id, bool value)
+            {
+                if (!dict.TryGetValue(id, out (bool unhidden, bool unfolded) target)) target = new();
+                target.unhidden = value;
+                dict[id] = target;
+            }
+
+            private static Dictionary<string, (bool unhidden, bool unfolded)> dict = new();
         }
 
         //public static void RepaintInspector(SerializedObject BaseObject)

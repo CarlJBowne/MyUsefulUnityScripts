@@ -9,7 +9,14 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 10659978262631101}
-  - component: {fileID: 2622717651169459924}
+  - component: {fileID: 7440976382978194023}
+  - component: {fileID: 434779608157291432}
+  - component: {fileID: 8769049576806288946}
+  - component: {fileID: 8120424699768833856}
+  - component: {fileID: 6999052755144218349}
+  - component: {fileID: 1009795744482535654}
+  - component: {fileID: 5319753605353953297}
+  - component: {fileID: 7001101384212362498}
   m_Layer: 0
   m_Name: GameObject
   m_TagString: Untagged
@@ -32,7 +39,79 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2622717651169459924
+--- !u!136 &7440976382978194023
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 1
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!54 &434779608157291432
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!195 &8769049576806288946
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.5
+  m_Speed: 3.5
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 120
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 2
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4
+--- !u!114 &8120424699768833856
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -41,10 +120,77 @@ MonoBehaviour:
   m_GameObject: {fileID: 2654313631129108730}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 697c56ac7de5b264e91c3d6a502e32d2, type: 3}
+  m_Script: {fileID: 11500000, guid: 246d007f0894cca4e808072b24169f1d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TestScript
-  color: {r: 0.49803925, g: 0.83921576, b: 0.98823535, a: 1}
-  Int:
-    serial:
-    - {fileID: 2622717651169459924}
+  m_EditorClassIdentifier: SLS.Physics3D::SLS.Physics3D.BodyVelocity
+  <Body>k__BackingField: {fileID: 5319753605353953297}
+  allowBackwards: 1
+  lookVelocity: 0
+--- !u!114 &6999052755144218349
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5c2bf575753cec46948ce0b9d5c9889, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SLS.Physics3D::SLS.Physics3D.BodyDirection
+  <Body>k__BackingField: {fileID: 5319753605353953297}
+  <angleSlope>k__BackingField: 10
+  <angleStandable>k__BackingField: 40
+  <angleWall>k__BackingField: 80
+  <angleInvertedSlope>k__BackingField: 100
+  <angleCeiling>k__BackingField: 150
+  lookTarget: {fileID: 0}
+--- !u!114 &1009795744482535654
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b14ef5bc375ea1e43b3636ccf98b784c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SLS.Physics3D::SLS.Physics3D.BodyAnchor
+  <Body>k__BackingField: {fileID: 5319753605353953297}
+--- !u!114 &5319753605353953297
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c6c9319e4596c24a969e954e92746e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SLS.Physics3D::SLS.Physics3D.MovementBody
+  <resolvers>k__BackingField: []
+  <groundResolver>k__BackingField: {fileID: 0}
+  <airResolver>k__BackingField: {fileID: 0}
+  maxPhysicsSteps: 6
+  <defaultCheckBuffer>k__BackingField: 0.1
+  <RB>k__BackingField: {fileID: 434779608157291432}
+  <Collider>k__BackingField: {fileID: 7440976382978194023}
+  <NavAgent>k__BackingField: {fileID: 8769049576806288946}
+  <Velocity>k__BackingField: {fileID: 8120424699768833856}
+  <Anchor>k__BackingField: {fileID: 1009795744482535654}
+  <Direction>k__BackingField: {fileID: 6999052755144218349}
+  <Debug>k__BackingField: {fileID: 0}
+--- !u!114 &7001101384212362498
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9c17c1bfad481d43bac457caa0ccb1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BasicMovementTester

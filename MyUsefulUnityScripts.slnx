@@ -18,7 +18,6 @@
   <Project Path="SLS.Physics3D.csproj" />
   <Project Path="SLS.TimeUtilities.csproj" />
   <Project Path="SLS.ObjectUtilities.Editor.csproj" />
-  <Project Path="SLS.Physics3D.Editor.csproj" />
   <Project Path="SLS.StateMachineUltimate.Editor.csproj" />
   <Project Path="SLS.ObjectUtilities.csproj" />
   <Project Path="SLS.ListUtilities.Editor.csproj" />
@@ -29,6 +28,7 @@
   <Project Path="SLS.MenuCore.csproj" />
   <Project Path="SLS.AppStateMachine.csproj" />
   <Project Path="SLS.Physics2D.States.csproj" />
+  <Project Path="SLS.Physics3D.Editor.csproj" />
   <Project Path="SLS.Polymorphs.Editor.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="SLS.ListUtilities.csproj" />

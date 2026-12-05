@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Remoting.Messaging;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -63,6 +64,7 @@ namespace SLS.EditorUtilities
         public static float LabelTextWidth(this Label l, float add = 2) => EditorStyles.label.CalcSize(new(l.text)).x + add;
         public static void ShrinkToTextWidth(this Label l, float? grow = null)
         {
+            l.style.minWidth = 0;
             l.style.flexShrink = 1;
             if (grow.HasValue) l.style.flexGrow = grow.Value;
             DO();
@@ -183,50 +185,24 @@ namespace SLS.EditorUtilities
             }, trickleDown);
         }
 
-        public static bool SetupHeader(this Foldout f, out VisualElement header)
+        public static Foldout DelayedBuild(this Foldout f, Action<Foldout, FoldoutRelations> act)
         {
-            try
+            f.RegisterCallbackOnce<AttachToPanelEvent>(_ => f.schedule.Execute(() =>
             {
-                Label label = f.Q<Label>(classes: Foldout.textUssClassName);
-                header = label.parent;
-                header.style.justifyContent = Justify.SpaceBetween;
-                label.ShrinkToTextWidth();
-                label.parent.style.flexDirection = FlexDirection.Row;
-                return true;
-            }
-            catch (Exception) { header = null; return false; }
+                FoldoutRelations rel = new(f);
 
-        }
-        public static bool SetupHeader(this Foldout f, out VisualElement header, out Label label)
-        {
-            try
-            {
-                label = f.Q<Label>(classes: Foldout.textUssClassName);
-                header = label.parent;
-                header.style.justifyContent = Justify.SpaceBetween;
-                label.ShrinkToTextWidth();
-                label.parent.style.flexDirection = FlexDirection.Row;
-                return true;
-            }
-            catch (Exception) { header = null; label = null; return false; }
+                rel.toggle.style.marginBottom = 0;
+                rel.toggle.style.marginTop = 0;
+                rel.toggle.style.flexGrow = 0;
+                rel.toggle.style.flexShrink = 1;
+                rel.labelParent.style.flexShrink = 1;
+                rel.labelParent.style.flexGrow = 0;
+                rel.label.ShrinkToTextWidth(0);
+                rel.checkmark.style.marginRight = 0;
 
-        }
-        public static bool SetupHeader(this Foldout f, out VisualElement header, out Label label, out Toggle toggle)
-        {
-            try
-            {
-                label = f.Q<Label>(classes: Foldout.textUssClassName);
-                toggle = f.Q<Toggle>(classes: Foldout.toggleUssClassName);
-                toggle.style.marginBottom = 0;
-                toggle.style.marginTop = 0;
-                header = label.parent;
-                header.style.justifyContent = Justify.SpaceBetween;
-                label.ShrinkToTextWidth();
-                label.parent.style.flexDirection = FlexDirection.Row;
-                return true;
-            }
-            catch (Exception) { header = null; label = null; toggle = null; return false; }
-
+                act(f, rel);
+            }));
+            return f;
         }
 
         public static void MakeTextFieldBackgroundInvisible<T>(this T t) where T : VisualElement
@@ -244,24 +220,8 @@ namespace SLS.EditorUtilities
 
         public static Foldout InstantFoldout(this SerializedProperty prop, string targetMainProperty = null, bool autoPopulate = false)
         {
-            Foldout foldout = new()
-            {
-                text = prop.displayName
-            };
-            foldout.BindProperty(prop);
-            foldout.SetupHeader(out VisualElement header);
-
-            if (targetMainProperty != null)
-            {
-                header.Add(new PropertyField(prop.FindPropertyRelative(targetMainProperty))
-                {
-                    style =
-                    {
-                        marginTop = 0,
-                        marginBottom = 0,
-                    }
-                });
-            }
+            Foldout foldout = new(){text = prop.displayName};
+            foldout.BindProperty(prop);            
 
             if (!autoPopulate) return foldout;
 
@@ -270,6 +230,21 @@ namespace SLS.EditorUtilities
 
             do if (pointer.name != targetMainProperty) foldout.Add(new PropertyField(pointer));
             while (pointer.NextVisible(false));
+
+            foldout.DelayedBuild((f, r) =>
+            {
+                if (targetMainProperty != null)
+                {
+                    r.toggle.Add(new PropertyField(prop.FindPropertyRelative(targetMainProperty))
+                    {
+                        style =
+                    {
+                        marginTop = 0,
+                        marginBottom = 0,
+                    }
+                    });
+                }
+            });
 
             return foldout;
         }

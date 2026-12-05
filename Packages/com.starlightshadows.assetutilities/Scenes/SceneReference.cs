@@ -23,7 +23,7 @@ public class SceneReference : ISerializationCallbackReceiver
     public static implicit operator string(SceneReference R) => R.sceneName;
     public static implicit operator bool(SceneReference R) =>
         !string.IsNullOrEmpty(R.sceneName) && R.sceneName != null && R.sceneName != "";
-    public static implicit operator LoadSceneMode(SceneReference R) => 
+    public static implicit operator LoadSceneMode(SceneReference R) =>
         R.additive ? LoadSceneMode.Additive : LoadSceneMode.Single;
 
 
@@ -191,7 +191,6 @@ public class SceneReference : ISerializationCallbackReceiver
                 value = EditorPrefs.GetBool("SceneReference_DetailsShow", true)
             };
             foldout.BindProperty(property);
-            foldout.SetupHeader(out VisualElement header);
             foldout.RegisterValueChangedCallback(evt => EditorPrefs.SetBool("SceneReference_DetailsShow", evt.newValue));
 
             // ObjectField (right of name)
@@ -225,8 +224,11 @@ public class SceneReference : ISerializationCallbackReceiver
                 }
             };
 
-            header.Add(stateIcon);
-            header.Add(objField);
+            foldout.DelayedBuild((f, r) =>
+            {
+                r.toggle.Add(stateIcon);
+                r.toggle.Add(objField);
+            });
 
             var sceneNameField = new TextField("Scene Name");
             sceneNameField.SetEnabled(false);

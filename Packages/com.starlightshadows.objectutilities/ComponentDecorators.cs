@@ -59,6 +59,10 @@ namespace SLS.ObjectUtilities
                     if (val != null) val.hideFlags |= HideFlags.HideInInspector;
                 }
             }
+
+#if UNITY_EDITOR
+            UnityEditor.EditorUtility.SetDirty(target);
+#endif
         }
     }
 

@@ -175,5 +175,20 @@ namespace SLS.EditorUtilities
             if (Valid(out T e)) result?.Invoke(e);
         }
     }
+
+    public class FoldoutRelations
+    {
+        public readonly Label label;
+        public readonly VisualElement checkmark;
+        public readonly Toggle toggle;
+        public readonly VisualElement labelParent;
+        public FoldoutRelations(Foldout f)
+        {
+            toggle = f.Q<Toggle>(classes: Foldout.toggleUssClassName);
+            label = f.Q<Label>(classes: Foldout.textUssClassName);
+            labelParent = label.parent;
+            checkmark = f.Q(classes: Foldout.checkmarkUssClassName);
+        }
+    }
 }
 
