@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.Remoting.Messaging;
+using System.Runtime.Serialization.Formatters.Binary;
+using System.Security.Cryptography;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -11,6 +14,12 @@ namespace SLS.EditorUtilities
 {
     public static class Xtensions_VisualElements_Core
     {
+        public static void Add<T, Y>(this T target, Y child, bool unique) where T : VisualElement where Y : VisualElement
+        {
+            if (unique && target.Contains(child)) return;
+            target.Add(child);
+        }
+
         public static void CreateAddAndStore<T>(this VisualElement target, out T result, Func<T> process) where T : VisualElement
         {
             result = process();
@@ -144,6 +153,11 @@ namespace SLS.EditorUtilities
             V.RegisterCallbackOnce<AttachToPanelEvent>(_ => V.schedule.Execute(result));
             return V;
         }
+        public static T DelayedBuild<T>(this T V, Action<T> result) where T : VisualElement
+        {
+            V.RegisterCallbackOnce<AttachToPanelEvent>(_ => V.schedule.Execute(() => result(V)));
+            return V;
+        }
 
 
 
@@ -220,8 +234,8 @@ namespace SLS.EditorUtilities
 
         public static Foldout InstantFoldout(this SerializedProperty prop, string targetMainProperty = null, bool autoPopulate = false)
         {
-            Foldout foldout = new(){text = prop.displayName};
-            foldout.BindProperty(prop);            
+            Foldout foldout = new() { text = prop.displayName };
+            foldout.BindProperty(prop);
 
             if (!autoPopulate) return foldout;
 
@@ -286,7 +300,6 @@ namespace SLS.EditorUtilities
             foldout = item?.Q<Foldout>(className: $"unity-foldout--depth-{depth}");
             return foldout != null;
         }
-
 
     }
 
@@ -683,6 +696,100 @@ namespace SLS.EditorUtilities
                 }
                 catch (Exception) { }
             }
+        }
+
+        public static bool SetToSensibleDefault(this SerializedProperty target)
+        {
+            try
+            {
+                switch (target.propertyType)
+                {
+                    case SerializedPropertyType.Integer:
+                        target.intValue = 0;
+                        break;
+                    case SerializedPropertyType.Boolean:
+                        target.boolValue = false;
+                        break;
+                    case SerializedPropertyType.Float:
+                        target.floatValue = 0f;
+                        break;
+                    case SerializedPropertyType.String:
+                        target.stringValue = string.Empty;
+                        break;
+                    case SerializedPropertyType.Enum:
+                        target.intValue = 0;
+                        break;
+                    case SerializedPropertyType.ObjectReference:
+                        target.objectReferenceValue = null;
+                        break;
+                    case SerializedPropertyType.ManagedReference:
+                        try
+                        {
+                            target.managedReferenceValue =
+                                Activator.CreateInstance(Type.GetType(target.managedReferenceFullTypename));
+                        }
+                        catch { target.managedReferenceValue = null; }
+                        break;
+                    default: break;
+                }
+                target.serializedObject.ApplyModifiedProperties();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static bool CloneFrom(this SerializedProperty target, SerializedProperty source)
+        {
+            if (source == null || target == null) return false;
+            try
+            {
+                switch (source.propertyType)
+                {
+                    case SerializedPropertyType.Integer:
+                        target.intValue = source.intValue;
+                        break;
+                    case SerializedPropertyType.Boolean:
+                        target.boolValue = source.boolValue;
+                        break;
+                    case SerializedPropertyType.Float:
+                        target.floatValue = source.floatValue;
+                        break;
+                    case SerializedPropertyType.String:
+                        target.stringValue = source.stringValue;
+                        break;
+                    case SerializedPropertyType.Enum:
+                        target.intValue = source.intValue;
+                        break;
+                    case SerializedPropertyType.ObjectReference:
+                        target.objectReferenceValue = source.objectReferenceValue;
+                        break;
+                    case SerializedPropertyType.ManagedReference:
+                        try { target.managedReferenceValue = DeepClone(source.managedReferenceValue); } catch { }
+                        break;
+                    default:
+                        // For other/complex types rely on Unity's insertion behavior.
+                        break;
+                }
+
+                static object DeepClone(object obj)
+                {
+                    using var ms = new MemoryStream();
+                    var formatter = new BinaryFormatter();
+                    formatter.Serialize(ms, obj);
+                    ms.Position = 0;
+                    return formatter.Deserialize(ms);
+                }
+                target.serializedObject.ApplyModifiedProperties();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static void InsertAndClone(this SerializedProperty target, int index, int sourceIndex)
+        {
+            target.InsertArrayElementAtIndex(index);
+            if (index <= sourceIndex) sourceIndex++;
+            target.GetArrayElementAtIndex(index).CloneFrom(target.GetArrayElementAtIndex(sourceIndex));
         }
     }
 

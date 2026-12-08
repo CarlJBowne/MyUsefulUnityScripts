@@ -52,53 +52,11 @@
       "source": "embedded",
       "dependencies": {}
     },
-    "com.starlightshadows.objectutilities": {
-      "version": "file:com.starlightshadows.objectutilities",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {
-        "com.starlightshadows.singletons": "https://github.com/CarlJBowne/MyUsefulUnityScripts?path=/Packages/com.starlightshadows.singletons#v1.0.0",
-        "com.unity.visualscripting": "1.8.0"
-      }
-    },
-    "com.starlightshadows.physics2d": {
-      "version": "file:com.starlightshadows.physics2d",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
-    "com.starlightshadows.physics3d": {
-      "version": "file:com.starlightshadows.physics3d",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
-    "com.starlightshadows.polymorphs": {
-      "version": "file:com.starlightshadows.polymorphs",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
-    "com.starlightshadows.savefilecore": {
-      "version": "file:com.starlightshadows.savefilecore",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
     "com.starlightshadows.singletons": {
       "version": "file:com.starlightshadows.singletons",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}
-    },
-    "com.starlightshadows.statemachineultimate": {
-      "version": "file:com.starlightshadows.statemachineh",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {
-        "com.starlightshadows.listutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.listutilities#v1.0.0",
-        "com.starlightshadows.editorutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.editorutilities#v1.0.0"
-      }
     },
     "com.starlightshadows.timeutilities": {
       "version": "file:com.starlightshadows.timeutilities",

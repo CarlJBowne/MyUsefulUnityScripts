@@ -1,12 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 using SLS.EditorUtilities;
 using SLS.ListUtilities;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using static SLS.ListUtilities.Editor.HashedListDrawer;
 
 namespace SLS.ListUtilities.Editor
 {
@@ -14,113 +14,93 @@ namespace SLS.ListUtilities.Editor
     [CustomPropertyDrawer(typeof(DictionarySReference<,>), true)]
     public class SerializedDictionaryDrawer : PropertyDrawer
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new ListDrawer(property, fieldInfo);
+
+        public class ListDrawer : SuperListSerial
         {
-            VisualElement Display;
-            Type DrawerType = typeof(ListDrawer<,>)
-                .MakeGenericType(fieldInfo.FieldType.GenericTypeArguments);
-            ILookupTable literal = fieldInfo.GetValue(property.serializedObject.targetObject) as ILookupTable;
-            // Pass the live literal (the actual dictionary instance) to the drawer so it
-            // can recalculate occurrences and provide proper binding. Using property.boxedValue
-            // here returned a boxed/copy and left Literal null which caused blank/uneditable fields.
-            Display = Activator.CreateInstance(DrawerType, property, literal, true) as VisualElement;
-            return Display;
-        }
-
-        public class ListDrawer<TK, TV> : SuperList
-        {
-            public ListDrawer(SerializedProperty rootProperty, ILookupTable literal, bool BindImmediately = true)
-                : base(rootProperty)
+            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty.displayName)
             {
-                LookupTable = literal;
-
-                BuildBasicElements();
-                NewItemInput = new(PostItemNaming);
-                collectionBackground.Add(NewItemInput);
-
-                if (BindImmediately) BindProperty(rootProperty);
-            }
-            new public void BindProperty(SerializedProperty input)
-            {
-                property = input;
-                KeysProperty = property.FindPropertyRelative("serializedKeys");
-                ValuesProperty = property.FindPropertyRelative("serializedValues");
-                AssertProperties(property, KeysProperty, ValuesProperty);
-                header.Bind(input);
-                FinishBind();
+                Serialize(rootProperty, fieldInfo);
+                //NewItemInput = new(PostItemNaming);
+                //collectionBackground.Add(NewItemInput);
+                EstablishGetButton();
+                Populate();
+                UpdateDupes();
             }
 
-            public override int CurrentSize => ValuesProperty != null ? ValuesProperty.arraySize : 0;
+            public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
+            {
+                //Type setup.
+                LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
+                Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(DictionaryS<,>));
+                ValueType = types[1];
+                KeyType = types[0];
+
+                this.rootProperty = rootProperty;
+                KeysProperty = rootProperty.FindPropertyRelative("serializedKeys");
+                property = rootProperty.FindPropertyRelative("serializedValues");
+                AssertProperties(rootProperty, KeysProperty, property);
+                header.Foldout.BindProperty(rootProperty);
+            }
+
             public override bool allowCounterEdit => false;
+            public override bool allowGetButton => false;
+            public override int Count => property.arraySize;
 
-            public ILookupTable LookupTable { get; private set; }
-            public SerializedProperty KeysProperty { get; private set; }
-            public SerializedProperty ValuesProperty { get; private set; }
+            public ILookupTable LookupTable { get; protected set; }
+            public SerializedProperty rootProperty { get; protected set; }
+            public SerializedProperty KeysProperty { get; protected set; }
+            public Type ValueType { get; protected set; }
+            public Type KeyType { get; protected set; }
+            new public ItemDrawer this[int i] => items[i] as ItemDrawer;
+            public List<bool> isDuplicate { get; protected set; }
 
-            public override Type ItemType { get; set; } = typeof(ItemDrawer<TK, TV>);
+            public override SuperList.ListItem ItemFactory() => new ItemDrawer();
 
-            public override void BuildItems()
+            public override void ValueFactory(int i, int source = -1)
             {
-                base.BuildItems();
-                CallUpdateColors();
-            }
-
-            protected override void AddButtonPressed() => NewItemInput.Show();
-            InsertKeyPopup<TK> NewItemInput;
-            public void PostItemNaming(TK value)
-            {
-                CreatePropertySlot(out int newID);
-
-                SerializedProperty keyProp = KeysProperty.GetArrayElementAtIndex(newID);
-                keyProp.SetGenericValue(value);
-
-                SerializedProperty valProp = ValuesProperty.GetArrayElementAtIndex(newID);
-                valProp.Reset();
-
+                ValueFactoryOnProperty(property, i, source);
+                ValueFactoryOnProperty(KeysProperty, i, source);
                 property.serializedObject.ApplyModifiedProperties();
-
-                CreateItemElement(newID);
-                Selection.Select(newID);
-                NewItemInput.style.display = DisplayStyle.None;
-                header.UpdateCounter(true);
-                CallUpdateColors();
+                UpdateDupes();
             }
-
-            public override void CreatePropertySlot(out int newID)
+            public override void ValueFurnace(int i)
             {
-                if (KeysProperty == null || ValuesProperty == null) throw new ArgumentNullException();
-                newID = Selection.NewItemID;
-                KeysProperty.InsertArrayElementAtIndex(newID);
-                ValuesProperty.InsertArrayElementAtIndex(newID);
-            }
-
-            public override void DeletePropertySlotAt(int index)
-            {
-                int prevKeysCount = KeysProperty.arraySize;
-                int prevValuesCount = ValuesProperty.arraySize;
-
-                KeysProperty.DeleteArrayElementAtIndex(index);
-                ValuesProperty.DeleteArrayElementAtIndex(index);
-
-                // If the array still has an element at this index and it's an object reference that is null,
-                // delete it again to fully remove the slot.
-                if (prevKeysCount < KeysProperty.arraySize)
-                {
-                    SerializedProperty maybeElem = KeysProperty.GetArrayElementAtIndex(index);
-                    if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                        KeysProperty.DeleteArrayElementAtIndex(index);
-                }
-                if (prevValuesCount < ValuesProperty.arraySize)
-                {
-                    SerializedProperty maybeElem = ValuesProperty.GetArrayElementAtIndex(index);
-                    if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                        ValuesProperty.DeleteArrayElementAtIndex(index);
-                }
-
-                header.UpdateCounter(false);
-                header.UpdateExpanded(false);
+                ValueFurnaceOnProperty(property, i);
+                ValueFurnaceOnProperty(KeysProperty, i);
                 property.serializedObject.ApplyModifiedProperties();
+                UpdateDupes();
             }
+            public override void ValueReorder(int index, int destination)
+            {
+                ValueReorderOnProperty(property, index, destination);
+                ValueReorderOnProperty(KeysProperty, index, destination);
+                property.serializedObject.ApplyModifiedProperties();
+                UpdateDupes();
+            }
+
+            //If the system works as I expect, this should be unnecessary.
+            //protected override void AddButtonPressed() => NewItemInput.Show();
+            //InsertKeyPopup<TK> NewItemInput;
+            //public void PostItemNaming(object value)
+            //{
+            //    CreatePropertySlot(out int newID);
+            //
+            //    SerializedProperty keyProp = KeysProperty.GetArrayElementAtIndex(newID);
+            //    keyProp.SetGenericValue(value);
+            //
+            //    SerializedProperty valProp = property.GetArrayElementAtIndex(newID);
+            //    valProp.Reset();
+            //
+            //    rootProperty.serializedObject.ApplyModifiedProperties();
+            //
+            //    CreateItemElement(newID);
+            //    Selection.Select(newID);
+            //    NewItemInput.style.display = DisplayStyle.None;
+            //    header.UpdateCounter(true);
+            //    CallUpdateColors();
+            //}
+
 
             protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
             {
@@ -128,133 +108,138 @@ namespace SLS.ListUtilities.Editor
                 var list = evt.menu.MenuItems();
                 list.Insert(1, new DropdownMenuAction("Remove Duplicates", RemoveDuplicatesContextMenu, DropDownMenuStatus));
             }
-            protected override void ClearContextMenu(DropdownMenuAction C)
-            {
-                if (items != null)
-                {
-                    foreach (SuperListItem el in items) collectionBackground.Remove(el);
-                    items.Clear();
-                }
 
-                KeysProperty.arraySize = 0;
-                ValuesProperty.arraySize = 0;
-                header.UpdateExpanded(false);
-
-                property.serializedObject.ApplyModifiedProperties();
-                BuildItems();
-            }
             void RemoveDuplicatesContextMenu(DropdownMenuAction D)
             {
                 LookupTable.RemoveDuplicates();
-                property.serializedObject.Update();
-                BuildItems();
+                rootProperty.serializedObject.Update();
+                Populate();
                 TryForceRefreshPrefabMarkers();
             }
 
 
-            public void CallUpdateColors()
-            {
-                for (int i = 0; i < items.Count; i++)
-                {
-                    if (LookupTable == null) return;
-                    List<bool> dupes = LookupTable.Duplicates();
-                    if (i < dupes.Count) items[i].Invalid = dupes[i];
-                }
-            }
+            public void UpdateDupes() => isDuplicate = LookupTable.Duplicates();
 
 
         }
-        public class ItemDrawer<TK, TV> : SuperListItem
+        public class ItemDrawer : SuperListSerial.ListItem
         {
-            public ItemDrawer(ListDrawer<TK, TV> parentList, int Index) : base(parentList, Index) { }
-            public new ListDrawer<TK, TV> parent => (ListDrawer<TK, TV>)base.parent;
-
-            protected override void BindProperty()
-            {
-                this.KeyProp = parent.KeysProperty.GetArrayElementAtIndex(Index);
-                this.ValueProp = parent.ValuesProperty.GetArrayElementAtIndex(Index);
-                AssertProperties(property, KeyProp, ValueProp);
-                FinishBind();
-            }
+            public new ListDrawer parent => (ListDrawer)base.parent;
 
             public SerializedProperty KeyProp { get; protected set; }
             public VisualElement KeyField { get; protected set; }
-            public SerializedProperty ValueProp { get; protected set; }
             public PropertyField ValueField { get; protected set; }
 
-            public override VisualElement Content()
-            {
-                UpdateBackground();
 
-                content = new VisualElement()
+            protected override void Builder()
+            {
+                base.Builder();
+                UpdateBackground();
+            }
+
+            protected override void Serialize(bool reseralize = false)
+            {
+                this.KeyProp = parent.KeysProperty.GetArrayElementAtIndex(Index);
+                this.property = parent.property.GetArrayElementAtIndex(Index);
+                AssertProperties(property, KeyProp);
+
+                if (reseralize)
+                {
+                    KeyField?.Unbind();
+                    ValueField?.Unbind();
+
+                    (KeyField as IBindable).BindProperty(KeyProp);
+                    ValueField.BindProperty(property);
+                    UpdateBackground();
+                }
+            }
+
+            protected override VisualElement BuildContent()
+            {
+                content = new()
                 {
                     style =
-                {
-                    flexDirection = FlexDirection.Row,
-                    flexGrow = 1f
-                }
+                    {
+                            flexDirection = FlexDirection.Row,
+                        flexGrow = 1f
+                    }
                 };
 
-                // Prepare KeyField but do not add it to the main content until we know layout
+                BuildKeyField();
+                BuildValueField();
+                return content;
+            }
+
+            protected virtual void BuildKeyField()
+            {
+                if (KeyField != null) KeyField.Unbind();
+                VisualElement createdKeyField;
+                if (parent.KeyType == typeof(string)) createdKeyField = new TextField();
+                else if (parent.KeyType == typeof(int)) createdKeyField = new IntegerField();
+                else if (parent.KeyType == typeof(float)) createdKeyField = new FloatField();
+                else if (parent.KeyType == typeof(double)) createdKeyField = new DoubleField();
+                else createdKeyField = new PropertyField(KeyProp, "");
+
+                // Configure KeyField common properties
+                if (createdKeyField is TextField t)
                 {
-                    if (KeyField != null) KeyField.Unbind();
-                    VisualElement createdKeyField;
-                    if (typeof(TK) == typeof(string)) createdKeyField = new TextField();
-                    else if (typeof(TK) == typeof(int)) createdKeyField = new IntegerField();
-                    else if (typeof(TK) == typeof(float)) createdKeyField = new FloatField();
-                    else if (typeof(TK) == typeof(double)) createdKeyField = new DoubleField();
-                    else createdKeyField = new PropertyField(KeyProp, "");
-
-                    // Configure KeyField common properties
-                    if (createdKeyField is TextField t)
+                    t.label = "";
+                    t.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    t.style.top = 0;
+                    t.SetValueWithoutNotify(KeyProp.stringValue);
+                    t.BindProperty(KeyProp);
+                    t.isDelayed = true;
+                }
+                else if (createdKeyField is IntegerField i)
+                {
+                    i.label = "";
+                    i.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    i.style.top = 0;
+                    i.SetValueWithoutNotify(KeyProp.intValue);
+                    i.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    i.BindProperty(KeyProp);
+                    i.isDelayed = true;
+                }
+                else if (createdKeyField is FloatField f)
+                {
+                    f.label = "";
+                    f.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    f.style.top = 0;
+                    f.SetValueWithoutNotify(KeyProp.floatValue);
+                    f.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    f.BindProperty(KeyProp);
+                    f.isDelayed = true;
+                }
+                else if (createdKeyField is DoubleField d)
+                {
+                    d.label = "";
+                    d.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    d.style.top = 0;
+                    d.SetValueWithoutNotify(KeyProp.doubleValue);
+                    d.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    d.BindProperty(KeyProp);
+                    d.isDelayed = true;
+                }
+                else if (createdKeyField is PropertyField pf)
+                {
+                    pf.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+                    pf.RegisterValueChangeCallback(evt =>
                     {
-                        t.label = "";
-                        t.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                        t.style.top = 0;
-                        t.SetValueWithoutNotify(KeyProp.stringValue);
-                        t.BindProperty(KeyProp);
-                        t.isDelayed = true;
-                    }
-                    else if (createdKeyField is IntegerField i)
-                    {
-                        i.label = "";
-                        i.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                        i.style.top = 0;
-                        i.SetValueWithoutNotify(KeyProp.intValue);
-                        i.BindProperty(KeyProp);
-                        i.isDelayed = true;
-                    }
-                    else if (createdKeyField is FloatField f)
-                    {
-                        f.label = "";
-                        f.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                        f.style.top = 0;
-                        f.SetValueWithoutNotify(KeyProp.floatValue);
-                        f.BindProperty(KeyProp);
-                        f.isDelayed = true;
-                    }
-                    else if (createdKeyField is DoubleField d)
-                    {
-                        d.label = "";
-                        d.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                        d.style.top = 0;
-                        d.SetValueWithoutNotify(KeyProp.doubleValue);
-                        d.BindProperty(KeyProp);
-                        d.isDelayed = true;
-                    }
-                    else if (createdKeyField is PropertyField pf)
-                    {
-                        pf.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                    }
-
-                    createdKeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
-                    KeyField = createdKeyField;
+                        SerializedProperty p = evt.changedProperty;
+                        if (p.propertyType == SerializedPropertyType.ObjectReference) UpdateKey(p.objectReferenceValue);
+                        else UpdateKey(p.boxedValue);
+                    });
                 }
 
+                createdKeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
+                KeyField = createdKeyField;
+            }
 
+            protected virtual void BuildValueField()
+            {
                 // Create the value field first so we can inspect whether it draws as a foldout
                 ValueField?.Unbind();
-                ValueField = new PropertyField(ValueProp, "").AddTo(content, v =>
+                ValueField = new PropertyField(property, "").AddTo(content, v =>
                 {
                     v.style.flexBasis = new Length(70, LengthUnit.Percent);
                     v.style.marginRight = 2;
@@ -263,34 +248,7 @@ namespace SLS.ListUtilities.Editor
 
                 // If the value field contains a Foldout, place the key field into the foldout header next to the label
 
-                if (ValueField.IsFoldout(out Foldout foldout))
-                {
-                    foldout.DelayedBuild(() =>
-                    {
-                        // Make foldout take the full width of the item
-                        foldout.style.flexBasis = new Length(100, LengthUnit.Percent);
-                        foldout.style.flexGrow = 1f;
-                        foldout.style.marginLeft = 8;
-
-                        // Try to find the toggle/label container and insert the key field there
-                        var toggle = foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
-                        var label = toggle?.Q<Label>(null, "unity-label");
-                        var insertParent = label?.parent ?? (VisualElement)toggle ?? foldout;
-
-                        // Add key field to the header area
-                        insertParent.Add(KeyField);
-
-                        // Adjust layout so label stays left and key field to the right
-                        if (label != null)
-                        {
-                            label.text = label.text.Replace("Element ", "");
-                            label.style.flexGrow = 0;
-                            label.ShrinkToTextWidth();
-                        }
-                        KeyField.style.flexGrow = 1f;
-                        KeyField.style.alignSelf = Align.FlexEnd;
-                    });
-                }
+                if (ValueField.IsFoldout(out Foldout foldout)) foldout.DelayedBuild(PostIsFoldout);
                 else
                 {
                     content.Remove(ValueField);
@@ -298,28 +256,68 @@ namespace SLS.ListUtilities.Editor
                     KeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
                     content.Add(KeyField);
                     content.Add(ValueField);
+                    ValueField.BindProperty(property);
                     // ValueField already added
                 }
 
-                return content;
             }
 
             protected override void PostContent()
             {
-                if (KeyField is TextField T)
-                    T.RegisterValueChangedCallback(ev => parent.CallUpdateColors());
-                else if (KeyField is PropertyField P)
-                    P.RegisterValueChangeCallback(ev => parent.CallUpdateColors());
-                else if (KeyField is IntegerField I)
-                    I.RegisterValueChangedCallback(ev => parent.CallUpdateColors());
-                else if (KeyField is FloatField F)
-                    F.RegisterValueChangedCallback(ev => parent.CallUpdateColors());
-                else if (KeyField is DoubleField D)
-                    D.RegisterValueChangedCallback(ev => parent.CallUpdateColors());
-
-                ValueField.BindProperty(ValueProp);
-
                 ContextMenuTarget = KeyField;
+                base.PostContent();
+            }
+
+            protected virtual void PostIsFoldout(Foldout foldout)
+            {
+                // Make foldout take the full width of the item
+                foldout.style.flexBasis = new Length(100, LengthUnit.Percent);
+                foldout.style.flexGrow = 1f;
+                foldout.style.marginLeft = 8;
+
+                // Try to find the toggle/label container and insert the key field there
+                var toggle = foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
+                var label = toggle?.Q<Label>(null, "unity-label");
+                var insertParent = label?.parent ?? (VisualElement)toggle ?? foldout;
+
+                // Add key field to the header area
+                insertParent.Add(KeyField);
+
+                // Adjust layout so label stays left and key field to the right
+                if (label != null)
+                {
+                    label.text = label.text.Replace("Element ", "");
+                    label.style.flexGrow = 0;
+                    label.ShrinkToTextWidth();
+                }
+                KeyField.style.flexGrow = 1f;
+                KeyField.style.alignSelf = Align.FlexEnd;
+
+
+                //if (KeyField is TextField T)
+                //    T.RegisterValueChangedCallback(ev => UpdateKey());
+                //else if (KeyField is PropertyField P)
+                //    P.RegisterValueChangeCallback(ev => UpdateKey());
+                //else if (KeyField is IntegerField I)
+                //    I.RegisterValueChangedCallback(ev => UpdateKey());
+                //else if (KeyField is FloatField F)
+                //    F.RegisterValueChangedCallback(ev => UpdateKey());
+                //else if (KeyField is DoubleField D)
+                //    D.RegisterValueChangedCallback(ev => UpdateKey());
+
+            }
+
+            protected override void UpdateBackground()
+            {
+                base.UpdateBackground();
+                Invalid = parent.isDuplicate[Index];
+            }
+
+            protected virtual void UpdateKey(object newValue)
+            {
+                parent.UpdateDupes();
+                UpdateBackground();
+                for (int i = Index + 1; i < parent.visCount; i++) parent[i].UpdateBackground();
             }
 
             protected override void ContextMenu(ContextualMenuPopulateEvent evt)
@@ -347,9 +345,6 @@ namespace SLS.ListUtilities.Editor
                 if (!deleteFound)
                     list.Add(new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus));
             }
-
-
-
         }
 
     }
@@ -357,290 +352,134 @@ namespace SLS.ListUtilities.Editor
     [CustomPropertyDrawer(typeof(HashedListSReference<>), true)]
     public class HashedListDrawer : PropertyDrawer
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new ListDrawer(property, fieldInfo);
+
+        public class ListDrawer : SerializedDictionaryDrawer.ListDrawer
         {
-            VisualElement Display;
-            Type DrawerType = typeof(ListDrawer<>)
-                .MakeGenericType(fieldInfo.FieldType.GenericTypeArguments);
-            ILookupTable literal = fieldInfo.GetValue(property.serializedObject.targetObject) as ILookupTable;
-            // Pass the live literal (the actual dictionary instance) to the drawer so it
-            // can recalculate occurrences and provide proper binding. Using property.boxedValue
-            // here returned a boxed/copy and left Literal null which caused blank/uneditable fields.
-            Display = Activator.CreateInstance(DrawerType, property, literal, true) as VisualElement;
-            return Display;
-        }
+            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
-        public class ListDrawer<T> : SuperList
-        {
-            public ListDrawer(SerializedProperty rootProperty, ILookupTable literal, bool BindImmediately = true)
-                : base(rootProperty)
+            public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
             {
-                LookupTable = literal;
+                //Type setup.
+                LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
+                Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(HashedListS<>));
+                ValueType = types[1];
+                KeyType = typeof(string);
 
-                BuildBasicElements();
-                NewItemInput = new(PostItemNaming);
-                collectionBackground.Add(NewItemInput);
-
-                if (BindImmediately) BindProperty(rootProperty);
-            }
-            new public void BindProperty(SerializedProperty input)
-            {
-                property = input;
-                KeysProperty = property.FindPropertyRelative("serializedKeys");
+                this.rootProperty = rootProperty;
+                KeysProperty = rootProperty.FindPropertyRelative("serializedKeys");
                 HashesProperty = property.FindPropertyRelative("serializedHashes");
-                ValuesProperty = property.FindPropertyRelative("serializedValues");
-                AssertProperties(property, KeysProperty, HashesProperty, ValuesProperty);
-                header.Bind(input);
-                FinishBind();
+                property = rootProperty.FindPropertyRelative("serializedValues");
+                AssertProperties(rootProperty, KeysProperty, property);
+                header.Foldout.BindProperty(rootProperty);
             }
 
-            public override int CurrentSize => ValuesProperty != null ? ValuesProperty.arraySize
-                    : HashesProperty != null ? HashesProperty.arraySize
-                    : KeysProperty != null ? KeysProperty.arraySize
-                    : 0;
-
-            public override bool allowCounterEdit => false;
-
-            public ILookupTable LookupTable { get; private set; }
-            public SerializedProperty KeysProperty { get; private set; }
             public SerializedProperty HashesProperty { get; private set; }
-            public SerializedProperty ValuesProperty { get; private set; }
 
-            public override Type ItemType { get; set; } = typeof(ItemDrawer<T>);
+            public static Type HashType { get; } = typeof(int);
 
-            public override void BuildItems()
+            public override void ValueFactory(int i, int source = -1)
             {
-                base.BuildItems();
-                CallUpdateColors();
-            }
-
-            #region Add Systems
-            protected override void AddButtonPressed() => NewItemInput.Show();
-            private InsertKeyPopup<string> NewItemInput;
-            void PostItemNaming(string value)
-            {
-                if (string.IsNullOrEmpty(value)) return;
-                CreatePropertySlot(out int newID);
-
-                KeysProperty.GetArrayElementAtIndex(newID).stringValue = value;
-                HashesProperty.GetArrayElementAtIndex(newID).intValue = value.Hash();
-                SerializedProperty valProp = ValuesProperty.GetArrayElementAtIndex(newID);
-                valProp.Reset();
-
+                ValueFactoryOnProperty(property, i, source);
+                ValueFactoryOnProperty(KeysProperty, i, source);
+                ValueFactoryOnProperty(HashesProperty, i, source);
                 property.serializedObject.ApplyModifiedProperties();
-
-                CreateItemElement(newID);
-                Selection.Select(newID);
-                NewItemInput.style.display = DisplayStyle.None;
-                header.UpdateCounter(true);
+                UpdateDupes();
             }
-            public override void CreatePropertySlot(out int newID)
+            public override void ValueFurnace(int i)
             {
-                if (HashesProperty == null || ValuesProperty == null) throw new ArgumentNullException();
-                newID = Selection.NewItemID;
-                KeysProperty.InsertArrayElementAtIndex(newID);
-                HashesProperty.InsertArrayElementAtIndex(newID);
-                ValuesProperty.InsertArrayElementAtIndex(newID);
-            }
-            #endregion
-            public override void DeletePropertySlotAt(int index)
-            {
-                int prevNamesCount = KeysProperty.arraySize;
-                int prevKeysCount = HashesProperty.arraySize;
-                int prevValuesCount = ValuesProperty.arraySize;
-
-                KeysProperty.DeleteArrayElementAtIndex(index);
-                HashesProperty.DeleteArrayElementAtIndex(index);
-                ValuesProperty.DeleteArrayElementAtIndex(index);
-
-                // If the array still has an element at this index and it's an object reference that is null,
-                // delete it again to fully remove the slot.
-                if (prevNamesCount == KeysProperty.arraySize)
-                {
-                    SerializedProperty maybeElem = KeysProperty.GetArrayElementAtIndex(index);
-                    if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                        KeysProperty.DeleteArrayElementAtIndex(index);
-                }
-                if (prevKeysCount == HashesProperty.arraySize)
-                {
-                    SerializedProperty maybeElem = HashesProperty.GetArrayElementAtIndex(index);
-                    if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                        HashesProperty.DeleteArrayElementAtIndex(index);
-                }
-                if (prevValuesCount == ValuesProperty.arraySize)
-                {
-                    SerializedProperty maybeElem = ValuesProperty.GetArrayElementAtIndex(index);
-                    if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                        ValuesProperty.DeleteArrayElementAtIndex(index);
-                }
-
-                header.UpdateExpanded(false);
-                header.UpdateCounter(false);
+                ValueFurnaceOnProperty(property, i);
+                ValueFurnaceOnProperty(KeysProperty, i);
+                ValueFurnaceOnProperty(HashesProperty, i);
                 property.serializedObject.ApplyModifiedProperties();
+                UpdateDupes();
             }
-
-            protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+            public override void ValueReorder(int index, int destination)
             {
-                base.EstablishContextMenu(evt);
-                var list = evt.menu.MenuItems();
-                list.Insert(1, new DropdownMenuAction("Remove Duplicates", RemoveDuplicatesContextMenu, DropDownMenuStatus));
-            }
-            protected override void ClearContextMenu(DropdownMenuAction C)
-            {
-                if (items != null)
-                {
-                    foreach (SuperListItem el in items) collectionBackground.Remove(el);
-                    items.Clear();
-                }
-                if (KeysProperty is null || HashesProperty is null || ValuesProperty is null) return;
-
-                KeysProperty.arraySize = 0;
-                HashesProperty.arraySize = 0;
-                ValuesProperty.arraySize = 0;
-                header.UpdateExpanded(false);
-
+                ValueReorderOnProperty(property, index, destination);
+                ValueReorderOnProperty(KeysProperty, index, destination);
+                ValueReorderOnProperty(HashesProperty, index, destination);
                 property.serializedObject.ApplyModifiedProperties();
-                BuildItems();
+                UpdateDupes();
             }
-            void RemoveDuplicatesContextMenu(DropdownMenuAction D)
-            {
-                LookupTable.RemoveDuplicates();
-                property.serializedObject.Update();
-                BuildItems();
-                TryForceRefreshPrefabMarkers();
-            }
-
-
-            public void CallUpdateColors()
-            {
-                for (int i = 0; i < items.Count; i++)
-                {
-                    if (LookupTable == null) return;
-                    List<bool> dupes = LookupTable.Duplicates();
-                    if (i < dupes.Count) items[i].Invalid = dupes[i];
-                }
-            }
-
-
         }
-        public class ItemDrawer<T> : SuperListItem
+        public class ItemDrawer : SerializedDictionaryDrawer.ItemDrawer
         {
-            public ItemDrawer(ListDrawer<T> parentList, int Index) : base(parentList, Index) { }
-            public new ListDrawer<T> parent => (ListDrawer<T>)base.parent;
+            public new ListDrawer parent => (ListDrawer)base.parent;
 
-            protected override void BindProperty()
+            protected override void Serialize(bool reseralize = false)
             {
                 this.KeyProp = parent.KeysProperty.GetArrayElementAtIndex(Index);
+                this.property = parent.property.GetArrayElementAtIndex(Index);
                 this.HashProp = parent.HashesProperty.GetArrayElementAtIndex(Index);
-                this.ValueProp = parent.ValuesProperty.GetArrayElementAtIndex(Index);
-                AssertProperties(KeyProp, HashProp, ValueProp);
-                FinishBind();
-            }
+                AssertProperties(property, KeyProp, HashProp);
 
-            public SerializedProperty KeyProp { get; protected set; }
-            public TextField KeyField { get; protected set; }
-            public SerializedProperty HashProp { get; protected set; }
-            public SerializedProperty ValueProp { get; protected set; }
-            public PropertyField ValueField { get; protected set; }
-
-            public override VisualElement Content()
-            {
-                UpdateBackground();
-
-                content = new VisualElement()
-                {
-                    style =
-                {
-                    flexDirection = FlexDirection.Row,
-                    flexGrow = 1f
-                }
-                };
-
-                // Prepare KeyField but do not add it to the main content until we know layout
+                if (reseralize)
                 {
                     KeyField?.Unbind();
-                    KeyField = new TextField("")
-                    {
-                        label = "",
-                        style =
+                    ValueField?.Unbind();
+
+                    KeyField.BindProperty(KeyProp);
+                    ValueField.BindProperty(property);
+                    UpdateBackground();
+                }
+
+            }
+            protected override void BuildKeyField()
+            {
+                KeyField?.Unbind();
+                KeyField = new TextField("")
+                {
+                    label = "",
+                    style =
                     {
                         maxHeight = EditorGUIUtility.singleLineHeight,
                         top = 0,
                         flexBasis = new Length(30, LengthUnit.Percent),
                     },
-                        isDelayed = true
-                    };
-                    KeyField.SetValueWithoutNotify(KeyProp.stringValue);
-                    KeyField.BindProperty(KeyProp);
-                }
+                    isDelayed = true
+                };
+                KeyField.SetValueWithoutNotify(KeyProp.stringValue);
+                KeyField.RegisterValueChangedCallback(UpdateKey);
+                KeyField.BindProperty(KeyProp);
 
-
-                // Create the value field first so we can inspect whether it draws as a foldout
-                ValueField?.Unbind();
-                ValueField = new PropertyField(ValueProp, "").AddTo(content, v =>
-                {
-                    v.style.flexBasis = new Length(70, LengthUnit.Percent);
-                    v.style.marginRight = 2;
-                    v.style.flexGrow = 1f;
-                });
-
-                // If the value field contains a Foldout, place the key field into the foldout header next to the label
-
-                if (ValueField.IsFoldout(out Foldout foldout))
-                {
-                    foldout.DelayedBuild(() =>
-                    {
-                        // Make foldout take the full width of the item
-                        foldout.style.flexBasis = new Length(100, LengthUnit.Percent);
-                        foldout.style.flexGrow = 1f;
-                        foldout.style.marginLeft = 8;
-
-                        // Try to find the toggle/label container and insert the key field there
-                        var toggle = foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
-                        var label = toggle?.Q<Label>(null, "unity-label");
-                        var insertParent = label?.parent ?? (VisualElement)toggle ?? foldout;
-
-                        // Add key field to the header area
-                        insertParent.Add(KeyField);
-
-                        // Adjust layout so label stays left and key field to the right
-                        if (label != null)
-                        {
-                            label.text = label.text.Replace("Element ", "");
-                            label.style.flexGrow = 0;
-                            label.ShrinkToTextWidth();
-                        }
-                        KeyField.style.flexGrow = 1f;
-                        KeyField.style.alignSelf = Align.FlexEnd;
-                    });
-
-                }
-                else
-                {
-                    content.Remove(ValueField);
-                    // Default layout: key on left, value on right
-                    KeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
-                    content.Add(KeyField);
-                    content.Add(ValueField);
-                    // ValueField already added
-                }
-
-                return content;
             }
-
-            protected override void PostContent()
+            protected override void PostIsFoldout(Foldout foldout)
             {
-                KeyField.tooltip = $"Hash: {HashProp.intValue}";
-                KeyField.RegisterValueChangedCallback(ev =>
-                {
-                    HashProp.intValue = ev.newValue.Hash();
-                    KeyField.tooltip = $"Hash: {HashProp.intValue}";
-                    parent.CallUpdateColors();
-                });
+                // Make foldout take the full width of the item
+                foldout.style.flexBasis = new Length(100, LengthUnit.Percent);
+                foldout.style.flexGrow = 1f;
+                foldout.style.marginLeft = 8;
 
-                ValueField.BindProperty(ValueProp);
+                // Try to find the toggle/label container and insert the key field there
+                var toggle = foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
+                var label = toggle?.Q<Label>(null, "unity-label");
+                var insertParent = label?.parent ?? (VisualElement)toggle ?? foldout;
+
+                // Add key field to the header area
+                insertParent.Add(KeyField);
+
+                // Adjust layout so label stays left and key field to the right
+                if (label != null)
+                {
+                    label.text = label.text.Replace("Element ", "");
+                    label.style.flexGrow = 0;
+                    label.ShrinkToTextWidth();
+                }
+                KeyField.style.flexGrow = 1f;
+                KeyField.style.alignSelf = Align.FlexEnd;
+
+                ValueField.BindProperty(property);
 
                 ContextMenuTarget = KeyField;
+                KeyField.tooltip = $"Hash: {HashProp.intValue}";
+            }
+
+            public SerializedProperty HashProp { get; protected set; }
+            public new TextField KeyField
+            {
+                get => (TextField)base.KeyField;
+                set => base.KeyField = value;
             }
 
             protected override void ContextMenu(ContextualMenuPopulateEvent evt)
@@ -667,6 +506,15 @@ namespace SLS.ListUtilities.Editor
                 }
                 if (!deleteFound)
                     list.Add(new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus));
+            }
+
+            protected virtual void UpdateKey(ChangeEvent<string> evt)
+            {
+                HashProp.intValue = evt.newValue.Hash();
+                KeyField.tooltip = $"Hash: {HashProp.intValue}";
+                parent.UpdateDupes();
+                UpdateBackground();
+                for (int i = Index + 1; i < parent.visCount; i++) (parent[i] as ItemDrawer).UpdateBackground();
             }
 
         }

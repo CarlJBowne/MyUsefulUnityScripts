@@ -273,7 +273,7 @@ public abstract partial class Polymorph
             if (op is DictionaryCloneOp.ReplaceEntirely) Clear();
             for (int i = 0; i < source; i++)
                 if (Hashes.Contains(source.Hashes[i]) || op is not DictionaryCloneOp.Transfer)
-                    this[source.Hashes[i]] = source.SerializedValues[i];
+                    this[source.Hashes[i]] = source.serializedValues[i];
         }
 
         public void ForEach(Action<string, int, T> act)

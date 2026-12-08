@@ -1,46 +1,22 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Runtime.Serialization.Formatters.Binary;
-using UnityEditor;
-using UnityEditor.UIElements;
-using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UIElements;
-using UnityEngine.Windows;
+using System.Security.Cryptography;
 using SLS.EditorUtilities;
+using UnityEditor;
+using UnityEditorInternal.Profiling.Memory.Experimental;
+using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace SLS.ListUtilities.Editor
 {
-    /// <summary>
-    /// A <see cref="VisualElement"/> that displays and manages a completely-customizable List.
-    /// </summary>
-    public class SuperList : VisualElement
+    public abstract class SuperList : VisualElement
     {
-        #region Initialization
-        /// <summary>
-        /// Creates a new SuperList bound to a SerializedProperty representing an array/list. <br/>
-        /// Derived types may call the protected constructor with Override = true to replace initialization with their own. <br/>
-        /// In Derived constructors, call BuildBasicElements(), and any BindProperty() function that establishes the Data sources and ends with FinishBind().
-        /// </summary>
-        /// <param name="rootProperty">The serialized array property to represent.</param>
-        /// <param name="Override">When true, derived classes handle element creation and binding themselves.</param>
-        protected SuperList(SerializedProperty rootProperty, bool Override = true, Type itemTypeOverride = null)
-        {
-            if (Override) return;
-            if (itemTypeOverride != null) ItemType = itemTypeOverride;
-            BuildBasicElements();
-            BindProperty(rootProperty);
-        }
+        protected SuperList(string title) => BuildDesign(title);
 
-        /// <summary>
-        /// Builds the minimal visual structure for the list (header and collection container).
-        /// This does not bind any serialized properties; call <see cref="Header.Bind"/> during BindProperty() to attach data.
-        /// </summary>
-        protected void BuildBasicElements()
+        public void BuildDesign(string title)
         {
-            header = new Header(this).AddTo(this);
+            if (header != null) return;
+            header = new Header(this, title).AddTo(this);
             Selection = new(this);
             collectionBackground = new VisualElement().AddTo(this, b =>
             {
@@ -52,7 +28,10 @@ namespace SLS.ListUtilities.Editor
                     .Flex(FlexDirection.Column)
                     .Display(false);
             });
+            Undo.undoRedoPerformed += UndoRedoPerformed;
+            this.RegisterCallbackOnce<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= UndoRedoPerformed);
         }
+
         /// <summary>
         /// The header VisualElement for this list (foldout, counter and add/remove actions).
         /// </summary>
@@ -69,7 +48,7 @@ namespace SLS.ListUtilities.Editor
             /// <param name="showAddbutton">Whether to show the add (+) button.</param>
             /// <param name="showDeleteButton">Whether to show the delete (-) button.</param>
             /// <param name="disableCounter">Whether to disable the size counter field.</param>
-            public Header(SuperList Parent)
+            public Header(SuperList Parent, string title)
             {
                 parent = Parent;
 
@@ -106,6 +85,8 @@ namespace SLS.ListUtilities.Editor
                 {
                     F.DelayedBuild(() =>
                     {
+                        F.RegisterValueChangedCallback(ev => parent.collectionBackground.Display(ev.newValue));
+
                         F.RegisterCallback<ContextualMenuPopulateEvent>(Parent.EstablishContextMenu);
 
                         F.RegisterValueChangedCallback(ButtonClicked);
@@ -140,50 +121,22 @@ namespace SLS.ListUtilities.Editor
                         b.style.borderRightColor = Color.clear;
                     }
                     if (!Parent.allowCounterEdit) c.SetEnabled(false);
-                    c.RegisterValueChangedCallback(ev => parent.OnCounterTouched(ev.newValue));
+                    c.RegisterValueChangedCallback(ev => parent.SetCountCommand(ev.newValue));
                 });
                 Add(Counter);
 
-                if (Parent.allowAdd)
-                {
-                    AddButton = new Button(Parent.AddButtonPressed).AddTo(this, a =>
-                    {
-                        a.text = "+";
-                        a.name = "superlist-add";
-                        a.style
-                            .Align(alignSelf: Align.FlexEnd)
-                            .FixedSize(20, 18)
-                            .Colors(null, Color.clear, Color.clear)
-                            .Text(20, align: TextAnchor.MiddleCenter)
-                            .Border(0)
-                            .Radius(0, topLeft: 6)
-                            .Margins(0)
-                            .Padding(0);
-                        new ElementHighlight(a, Color.lightGreen, Color.gray3).Hover();
-                        new ElementHighlight(a, Color.white, Color.lightGreen).Click();
-                    });
-                }
+                ButtonRow = new();
 
-                if (Parent.allowDelete)
-                {
-                    DeleteButton = new Button(Parent.RemoveButtonPressed).AddTo(this, d =>
-                    {
-                        d.text = "-";
-                        d.name = "superlist-remove";
-                        d.style
-                            .Align(alignSelf: Align.FlexEnd)
-                            .FixedSize(20, 18)
-                            .Text(20, align: TextAnchor.MiddleCenter)
-                            .Colors(null, Color.clear, Color.clear)
-                            .Text(14, TextAnchor.LowerCenter)
-                            .Border(0)
-                            .Radius(0, topRight: 6)
-                            .Margins(0)
-                            .Padding(0);
-                        new ElementHighlight(d, Color.darkSalmon, Color.gray3).Hover();
-                        new ElementHighlight(d, Color.white, Color.darkSalmon).Click();
-                    });
-                }
+                AddButton = CreateButton(Parent.AddCommand, "+", Color.lightGreen);
+                AddButton.style.Text(20, align: TextAnchor.MiddleCenter).Radius(0, topLeft: 6);
+                AddButton.Display(parent.allowAdd);
+
+                DeleteButton = CreateButton(Parent.RemoveCommand, "-", Color.darkSalmon);
+                DeleteButton.style.Text(14, TextAnchor.LowerCenter).Radius(0, topRight: 6);
+                DeleteButton.Display(parent.allowDelete);
+
+                Foldout.text = title;
+                parent.collectionBackground.Display(Foldout.value);
             }
 
             /// <summary>
@@ -206,6 +159,8 @@ namespace SLS.ListUtilities.Editor
             /// Display label for the list generated from the Foldout.
             /// </summary>
             public Label Label { get; protected set; }
+
+            public VisualElement ButtonRow { get; protected set; }
             /// <summary>
             /// Add (+) button instance. May be null when the header was constructed without an add control.
             /// </summary>
@@ -217,41 +172,48 @@ namespace SLS.ListUtilities.Editor
             /// <summary>
             /// Integer field used to view and change the list size directly.
             /// </summary>
-            public IntegerField Counter { get; protected set; }
 
-            /// <summary>
-            /// Bind the header to a foldout serialized property and set its display title.
-            /// </summary>
-            /// <param name="title">Display title for the header.</param>
-            /// <param name="FoldoutBinder">SerializedProperty representing the foldout binding.</param>
-            public void Bind(string title, SerializedProperty FoldoutBinder)
+            public Button CreateButton(Action action, string text, Color mainColor)
             {
-                Foldout.text = title;
-                Foldout.BindProperty(FoldoutBinder);
-                UpdateExpanded(parent.Expanded);
+                Button result = new Button(action).AddTo(ButtonRow, d =>
+                {
+                    d.text = text;
+                    d.name = "superlist-button";
+                    d.style
+                        .Align(alignSelf: Align.FlexEnd)
+                        .FixedSize(20, 18)
+                        .Text(20, align: TextAnchor.MiddleCenter)
+                        .Colors(null, Color.clear, Color.clear)
+                        .Text(14, TextAnchor.LowerCenter)
+                        .Border(0)
+                        .Radius(0, topRight: 6)
+                        .Margins(0)
+                        .Padding(0);
+                    new ElementHighlight(d, mainColor, Color.gray3).Hover();
+                    new ElementHighlight(d, Color.white, mainColor).Click();
+                });
+                return result;
             }
 
-            /// <summary>
-            /// Convenience overload that binds using the property's display name.
-            /// </summary>
-            /// <param name="bindinstantly">SerializedProperty to bind to.</param>
-            public void Bind(SerializedProperty bindinstantly) => Bind(bindinstantly.displayName, bindinstantly);
+            public IntegerField Counter
+            { get; protected set; }
 
             /// <summary>
             /// Update the counter visual and visility of the Foldout Arrow.
             /// </summary>
             /// <param name="expand">When true and there are items, expand the list.</param>
-            public void UpdateCounter(bool expand = false)
+            public void UpdateCounter()
             {
-                Counter.SetValueWithoutNotify(parent.CurrentSize);
-                if (parent.CurrentSize > 0)
+                bool expand = parent.visCount > Counter.value;
+                Counter.SetValueWithoutNotify(parent.visCount);
+                if (parent.visCount > 0)
                 {
                     if (FoldoutArrow != null && !FoldoutArrow.visible) FoldoutArrow.visible = true;
-                    if (expand) parent.Expanded = true;
+                    if (expand) Foldout.value = true;
                 }
                 else
                 {
-                    UpdateExpanded(false);
+                    Foldout.value = false;
                     if (FoldoutArrow != null) FoldoutArrow.visible = false;
                 }
             }
@@ -269,57 +231,12 @@ namespace SLS.ListUtilities.Editor
                 parent.Expanded = ev.newValue;
             }
 
-            /// <summary>
-            /// Updates the visual expanded state of the header and collection container without firing change callbacks.
-            /// </summary>
-            /// <param name="value">Desired expanded state.</param>
-            public void UpdateExpanded(bool value)
+
+            public string text
             {
-                Foldout.SetValueWithoutNotify(value);
-                parent.collectionBackground.Display(value);
+                get => Label.text;
+                set => Label.text = value;
             }
-        }
-        /// <summary>
-        /// Basic Binding functionality. Should be overridden by a new signature if necessary to process any data sources passed in in the derived constructor. <br/>
-        /// Derivation Guide: Establish necessary Data sources, then call header.Bind, then FinishBind().
-        /// </summary>
-        /// <param name="listProperty">SerializedProperty representing the array this list will display.</param>
-        public void BindProperty(SerializedProperty listProperty)
-        {
-            property = listProperty;
-            AssertProperties(property);
-            this.Bind(property.serializedObject);
-            header.Bind(listProperty);
-            FinishBind();
-        }
-        /// <summary>
-        /// Basic Binding functionality. Should be overridden by a new signature if necessary to process any data sources passed in in the derived constructor. <br/>
-        /// Derivation Guide: Establish necessary Data sources, then call header.Bind, then FinishBind().
-        /// </summary>
-        /// <param name="listProperty">SerializedProperty representing the array this list will display.</param>
-        public void BindProperty(SerializedProperty listProperty, string title)
-        {
-            property = listProperty;
-            AssertProperties(property);
-            this.Bind(property.serializedObject);
-            header.Bind(title, listProperty);
-            FinishBind();
-        }
-
-        /// <summary>
-        /// Finalize binding: build items and register undo/redo handlers.
-        /// </summary>
-        protected void FinishBind()
-        {
-            BuildItems();
-            Undo.undoRedoPerformed += UndoRedoPerformed;
-            this.RegisterCallbackOnce<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= UndoRedoPerformed);
-        }
-
-        protected void UndoRedoPerformed()
-        {
-            property.serializedObject.Update();
-            BuildItems();
         }
 
         /// <summary>
@@ -327,407 +244,210 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         public VisualElement collectionBackground { get; protected set; }
 
-        #endregion
-
-
-        #region Data
-        /// <summary>
-        /// The serialized property (array) that this list represents.
-        /// </summary>
-        public SerializedProperty property { get; protected set; }
-        /// <summary>
-        /// Runtime type used to create each item visual. Must derive from <see cref="SuperListItem"/> and expose a public constructor accepting the owning list and item index.
-        /// </summary>
-        public virtual Type ItemType { get; set; } = typeof(SuperListItem);
         /// <summary>
         /// The visual item holders currently displayed by the list. The index/order matches the serialized array.
         /// </summary>
-        public List<SuperListItem> items { get; protected set; } = new();
+        protected List<ListItem> items { get; } = new();
+        new public ListItem this[int i] => items[i];
+        public int IndexOf(ListItem item) => items.IndexOf(item);
+        public abstract int Count { get; }
+        public int visCount => items.Count;
+        public virtual bool Expanded
+        { get => header.Foldout.value; set => header.Foldout.value = value; }
 
-        #endregion
+        #region Item Management
 
+        public void AddItem(ListItem item, int insertIndex = -1)
+        {
+            item.parent = this;
+            if (insertIndex == -1)
+            {
+                items.Add(item, true);
+                collectionBackground.Add(item, true);
+            }
+            else
+            {
+                items.Insert(insertIndex, item);
+                for (int i = insertIndex; i < visCount; i++)
+                {
+                    items[i].BringToFront();
+                    items[i].Update();
+                }
+            }
+            header.UpdateCounter();
+        }
+        public void RemoveItem(ListItem item)
+        {
+            item.parent = null;
+            int index = items.IndexOf(item);
+            Selection[index] = false;
+            items.Remove(item);
+            collectionBackground.Remove(item);
+            header.UpdateCounter();
+            for (int i = index; i < visCount; i++) items[i].Update();
+        }
+        public void RemoveItem(int i) => RemoveItem(items[i]);
 
-
-        #region Virtuals
 
         /// <summary>
         /// (Re)builds the visual representation of the list from the current serialized array state.
         /// This will clear existing visuals and recreate item elements to match property.arraySize.
         /// </summary>
-        public virtual void BuildItems()
+        public virtual SuperList Populate()
         {
-            if (property == null) return;
-
             Selection.Clear();
 
-            UnbuildItems();
+            Depopulate();
 
-            for (int i = 0; i < CurrentSize; i++)
-                CreateItemElement(i);
+            for (int i = 0; i < Count; i++) AddItem(ItemFactory());
+            return this;
         }
 
-        public virtual void UnbuildItems()
+        public virtual void Depopulate()
         {
             for (int i = 0; i < items.Count; i++) items[i].RemoveFromHierarchy();
             items.Clear();
         }
 
-        #region Add Systems
+        public virtual void CorrectInCollectionElements() { }
+
+        public abstract ListItem ItemFactory();
+
+        #endregion
+
+        #region Commands
 
         /// <summary>
         /// Handler invoked when the header add button is pressed. Adds a new array slot and creates an item visual.<br/>
         /// Override this for unique functionality when pressing the + button.
         /// </summary>
-        protected virtual void AddButtonPressed()
+        public virtual void AddCommand()
         {
-            CreatePropertySlot(out int newID);
-            SetOrCreateItemValue(newID);
-            CreateItemElement(newID);
+            int newID = Selection.NewItemID;
+            ValueFactory(newID, -1);
+            AddItem(ItemFactory(), newID);
+            items[newID].Build();
             Selection.Select(newID);
         }
-
-        /// <summary>
-        /// Increases the underlying serialized array size by one and returns the newly created index. <br/>
-        /// (Note: Will not work if the primary property is not actually an array. Add unique functionality to replace this.)
-        /// </summary>
-        /// <param name="newID">Outputs the index of the newly allocated slot.</param>
-        public virtual void CreatePropertySlot(out int newID)
+        public virtual void DuplicateCommand()
         {
-            if (property == null) throw new ArgumentNullException();
-            newID = Selection.NewItemID;
-            property.InsertArrayElementAtIndex(newID);
-            header.UpdateCounter(true);
-        }
-
-        /// <summary>
-        /// Sets a sensible default (or the provided input) into the serialized element at the specified index.
-        /// Handles primitive, enum, object reference and managed reference property types.
-        /// </summary>
-        /// <param name="ID">Index in the serialized array to set.</param>
-        /// <param name="input">Optional explicit value to assign. If null a default is created depending on property type.</param>
-        public virtual void SetOrCreateItemValue(int ID, object input = null)
-        {
-            if (property == null) throw new InvalidOperationException("Property is null");
-            SerializedProperty targetProperty = property.GetArrayElementAtIndex(ID) ?? throw new ArgumentOutOfRangeException(nameof(ID));
-
-            // If input is null, provide a sensible default depending on the property type.
-            if (input == null)
+            if (Selection.Count <= 1)
             {
-                switch (targetProperty.propertyType)
-                {
-                    case SerializedPropertyType.Integer:
-                        targetProperty.intValue = 0;
-                        break;
-                    case SerializedPropertyType.Boolean:
-                        targetProperty.boolValue = false;
-                        break;
-                    case SerializedPropertyType.Float:
-                        targetProperty.floatValue = 0f;
-                        break;
-                    case SerializedPropertyType.String:
-                        targetProperty.stringValue = string.Empty;
-                        break;
-                    case SerializedPropertyType.Enum:
-                        targetProperty.intValue = 0;
-                        break;
-                    case SerializedPropertyType.ObjectReference:
-                        targetProperty.objectReferenceValue = null;
-                        break;
-                    case SerializedPropertyType.ManagedReference:
-                        try { targetProperty.managedReferenceValue = 
-                                Activator.CreateInstance(Type.GetType(targetProperty.managedReferenceFullTypename)); }
-                        catch { targetProperty.managedReferenceValue = null; }
-                        break;
-                    default: break;
-                }
+                int newID = Selection.FirstSelected + 1;
+                ValueFactory(newID, Selection.FirstSelected);
+                AddItem(ItemFactory(), newID);
+                items[newID].Build();
+                Selection.Select(newID);
             }
             else
             {
-                // Convert input to the appropriate underlying serialized value.
-                try
-                {
-                    switch (targetProperty.propertyType)
+                int preCount = Count;
+                int preFirst = Selection.FirstSelected;
+                for (int i = 0; i < Count - 1; i--)
+                    if (Selection[i])
                     {
-                        case SerializedPropertyType.Integer:
-                            targetProperty.intValue = Convert.ToInt32(input);
-                            break;
-                        case SerializedPropertyType.Boolean:
-                            targetProperty.boolValue = Convert.ToBoolean(input);
-                            break;
-                        case SerializedPropertyType.Float:
-                            targetProperty.floatValue = Convert.ToSingle(input);
-                            break;
-                        case SerializedPropertyType.String:
-                            targetProperty.stringValue = Convert.ToString(input);
-                            break;
-                        case SerializedPropertyType.Enum:
-                            // Enums are stored as intValue
-                            targetProperty.intValue = Convert.ToInt32(input);
-                            break;
-                        case SerializedPropertyType.ObjectReference:
-                            targetProperty.objectReferenceValue = input as UnityEngine.Object;
-                            break;
-                        case SerializedPropertyType.ManagedReference:
-                            targetProperty.managedReferenceValue = input;
-                            break;
-                        default:
-                            // best-effort fallback
-                            try { targetProperty.managedReferenceValue = input; } catch { }
-                            break;
+                        ValueFactory(Count - 1, i);
+                        AddItem(ItemFactory(), visCount - 1);
+                        items[i].Selected = false;
+                        items[Count - 1].Build();
                     }
-                }
-                catch
-                {
-                    // If conversion fails, attempt a safe fallback default
-                    switch (targetProperty.propertyType)
-                    {
-                        case SerializedPropertyType.Integer:
-                            targetProperty.intValue = 0;
-                            break;
-                        case SerializedPropertyType.Boolean:
-                            targetProperty.boolValue = false;
-                            break;
-                        case SerializedPropertyType.Float:
-                            targetProperty.floatValue = 0f;
-                            break;
-                        case SerializedPropertyType.String:
-                            targetProperty.stringValue = string.Empty;
-                            break;
-                        default:
-                            // leave as-is for object/managed references
-                            break;
-                    }
-                }
+                    else if (i >= preCount) Selection[i] = true;
             }
-
-            property.serializedObject.ApplyModifiedProperties();
         }
-
-        /// <summary>
-        /// Duplicate the serialized array element at the given index. Rebuilds visuals and refreshes prefab markers.
-        /// </summary>
-        /// <param name="index">Index to duplicate.</param>
-        public virtual void DuplicatePropertySlotAt(int index)
-        {
-            if (property == null) return;
-
-            try
-            {
-                // Insert a new element after the current index so the duplicated element appears after the original.
-                int insertAt = Mathf.Clamp(index + 1, 0, property.arraySize);
-                property.InsertArrayElementAtIndex(insertAt);
-
-                // Attempt to copy common field types from the original element into the newly inserted slot.
-                var src = property.GetArrayElementAtIndex(index);
-                var dst = property.GetArrayElementAtIndex(insertAt);
-                if (src != null && dst != null)
-                {
-                    try
-                    {
-                        switch (src.propertyType)
-                        {
-                            case SerializedPropertyType.Integer:
-                                dst.intValue = src.intValue;
-                                break;
-                            case SerializedPropertyType.Boolean:
-                                dst.boolValue = src.boolValue;
-                                break;
-                            case SerializedPropertyType.Float:
-                                dst.floatValue = src.floatValue;
-                                break;
-                            case SerializedPropertyType.String:
-                                dst.stringValue = src.stringValue;
-                                break;
-                            case SerializedPropertyType.Enum:
-                                dst.intValue = src.intValue;
-                                break;
-                            case SerializedPropertyType.ObjectReference:
-                                dst.objectReferenceValue = src.objectReferenceValue;
-                                break;
-                            case SerializedPropertyType.ManagedReference:
-                                try { dst.managedReferenceValue = DeepClone(src.managedReferenceValue); } catch { }
-                                break;
-                            default:
-                                // For other/complex types rely on Unity's insertion behavior.
-                                break;
-                        }
-                    }
-                    catch { }
-                }
-
-                static object DeepClone(object obj)
-                {
-                    using var ms = new MemoryStream();
-                    var formatter = new BinaryFormatter();
-                    formatter.Serialize(ms, obj);
-                    ms.Position = 0;
-                    return formatter.Deserialize(ms);
-                }
-
-                property.serializedObject.ApplyModifiedProperties();
-                BuildItems();
-                //RemoveItemElement(items[index]);
-                //CreateItemElement(index);
-                //CreateItemElement(insertAt);
-            }
-            catch { }
-
-
-
-            // Rebuild UI and try to refresh prefab markers
-            BuildItems();
-            header.UpdateCounter();
-            TryForceRefreshPrefabMarkers();
-        }
-
-        #endregion
-
-        #region Remove Systems
-
         /// <summary>
         /// Handler invoked when the header remove button is pressed. Removes the selected item (or last) from the array and UI. <br/>
         /// Override this for unique functionality when pressing the - button.
         /// </summary>
-        protected virtual void RemoveButtonPressed()
+        public virtual void RemoveCommand()
         {
-            if (property == null) return;
-            if (CurrentSize == 0) return;
+            if (Count == 0) return;
 
-            if (Selection.Count < 1) DeletePropertySlotAt(CurrentSize - 1);
-            else if (Selection.Count == 1) DeletePropertySlotAt(Selection.FirstSelected);
-            else for (int i = CurrentSize - 1; i >= 0; i--)
-                if (Selection[i]) DeletePropertySlotAt(i);
-
-            property.serializedObject.ApplyModifiedProperties();
-            BuildItems();
-        }
-
-        /// <summary>
-        /// Deletes the serialized array element at the provided index. Handles Unity's two-step deletion for object references.
-        /// (Note: Will not work if the primary property is not actually an array. Add unique functionality to replace this.)
-        /// </summary>
-        /// <param name="index">Index of the element to delete.</param>
-        public virtual void DeletePropertySlotAt(int index)
-        {
-            if (property == null) return;
-            property.serializedObject.Update();
-
-            // Delete once. For object reference slots Unity may leave a null placeholder and require a second delete call.
-            property.DeleteArrayElementAtIndex(index);
-
-            // If the array still has an element at this index and it's an object reference that is null,
-            // delete it again to fully remove the slot.
-            if (index < property.arraySize)
+            if (Selection.Count < 1)
             {
-                SerializedProperty maybeElem = property.GetArrayElementAtIndex(index);
-                if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                    property.DeleteArrayElementAtIndex(index);
+                ValueFurnace(Count - 1);
+                RemoveItem(visCount - 1);
             }
-
-            // Keep UI counter accurate
-            header.UpdateCounter(false);
-        }
-
-        /// <summary>
-        /// Removes an item visual from the list UI and internal collection. <br/>
-        /// Functionally pointless because it just Builds Items anyway. <br/>
-        /// Maybe make use of this later if I can be arsed to figure out how to properly update things without destroying them.
-        /// </summary>
-        /// <param name="I">The item instance to remove.</param>
-        [Obsolete]
-        public virtual void RemoveItemElement(SuperListItem I)
-        {
-            if (items == null || I == null) return;
-
-            items.Remove(I);
-            collectionBackground?.Remove(I);
-            BuildItems();
-        }
-
-        #endregion
-
-        public virtual bool Expanded
-        {
-            get => property.isExpanded;
-            set
+            else if (Selection.Count == 1)
             {
-                property.isExpanded = value;
-                header.UpdateExpanded(value);
+                int preFirst = Selection.FirstSelected;
+                ValueFurnace(Selection.FirstSelected);
+                RemoveItem(Selection.FirstSelected);
+                for (int i = preFirst; i < visCount; i++) items[i].Update();
+            }
+            else
+            {
+                bool firstDeleted = false;
+                for (int i = 0; i < Count; i++)
+                {
+                    if (Selection[i])
+                    {
+                        ValueFurnace(i);
+                        RemoveItem(i);
+                        i--;
+                        firstDeleted = true;
+                    }
+                    else if (firstDeleted) items[i].Update();
+                }
             }
         }
-
         /// <summary>
-        /// Gets or sets the array size (property.arraySize). Setting adjusts the underlying serialized array size.
+        /// Handler invoked when the header's counter is changed manually by the user. Resizes the list.
         /// </summary>
-        public virtual int CurrentSize => property.arraySize;
+        /// <param name="newValue">The new requested size value.</param>
+        public virtual void SetCountCommand(int value)
+        {
+            if (value == Count) return;
+            Selection.Clear();
+            bool nowBigger = value > Count;
+            if (nowBigger)
+                for (int i = Count; i < value; i++)
+                {
+                    ValueFactory(Count);
+                    AddItem(ItemFactory());
+                    items[Count - 1].Build();
+                }
+            else
+            {
+                Selection.Clear();
+                for (int i = 0; i < Count; i++) Selection.Select(i, SelectionOp.Control);
+                RemoveCommand();
+            }
+            header.UpdateCounter();
+        }
+        public virtual void ReorderCommand(int index, int destination)
+        {
+            if (!allowReorder) return;
+            ValueReorder(index, destination);
+            ListItem storedItem = items[index];
+            items.Remove(storedItem);
+            collectionBackground.Remove(storedItem);
+            items.Insert(destination, storedItem);
+            collectionBackground.Insert(destination + collectionBackground.IndexOf(items[0]), storedItem);
+        }
 
-        /// <summary>
-        /// Overridable definition of whether this allows reordering.
-        /// </summary>
+        protected virtual void UndoRedoPerformed()
+        {
+            Depopulate();
+            Populate();
+        }
+
+
+
         public virtual bool allowReorder => true;
         public virtual bool allowAdd => true;
         public virtual bool allowDelete => true;
         public virtual bool allowCounterEdit => true;
+        public virtual bool allowDuplicate => true;
 
-        /// <summary>
-        /// Called when the header counter value is changed manually by the user. Resizes the list to the requested value and rebuilds visuals.
-        /// </summary>
-        /// <param name="newValue">The new requested size value.</param>
-        public virtual void OnCounterTouched(int value)
-        {
-            bool nowBigger = value > property.arraySize;
-            property.arraySize = value;
-            header.UpdateCounter(nowBigger);
-            BuildItems();
-        }
+        #endregion
 
-        /// <summary>
-        /// Moves the specified item in the underlying serialized array by delta positions (negative moves up).
-        /// </summary>
-        /// <param name="item">Item instance to move.</param>
-        /// <param name="delta">Relative movement (-1, +1 etc.).</param>
-        public void MoveItem(SuperListItem item, int delta)
-        {
-            if (!allowReorder) return;
-            if (property == null) return;
+        #region Value Management
 
-            bool wasSelected = Selection[item.Index];
+        public abstract void ValueFactory(int i, int source = -1);
+        public abstract void ValueFurnace(int i);
+        public abstract void ValueReorder(int index, int destination);
 
-            int i = items.IndexOf(item);
-            if (i < 0) return;
-
-            int arraySize = CurrentSize;
-            if (arraySize <= 1) return;
-
-            int newIndex = Mathf.Clamp(i + delta, 0, arraySize - 1);
-            if (newIndex == i) return;
-
-            try
-            {
-                ReorderItem(i, newIndex);
-            }
-            catch
-            {
-
-            }
-
-            // Rebuild visuals to reflect new ordering.
-            BuildItems();
-
-            Selection[item.Index] = wasSelected;
-
-            //Tried to move the mouse to the new position but it wouldn't work.
-            //Vector2 pos = EditorWindow.focusedWindow.position.position + selectedItem.dragHandle.worldBound.position 
-            //    + new Vector2(7,7);
-            //User32.SetCursorPos((int)pos.x, (int)pos.y);
-        }
-        protected virtual void ReorderItem(int i, int newIndex)
-        {
-            property.MoveArrayElement(i, newIndex);
-            property.serializedObject.ApplyModifiedProperties();
-
-        }
-
+        #endregion
 
         #region Context Menu
 
@@ -742,13 +462,6 @@ namespace SLS.ListUtilities.Editor
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i] is not DropdownMenuAction iAction) continue;
-
-                if (iAction.name.StartsWith("Apply to Prefab")) list[i] = new DropdownMenuAction(iAction.name, T => ApplyOrRevertContextMenu(iAction), DropDownMenuStatus);
-                if (iAction.name.StartsWith("Revert"))
-                {
-                    list[i] = new DropdownMenuAction(iAction.name, T => ApplyOrRevertContextMenu(iAction), DropDownMenuStatus);
-                    if (iAction.name.StartsWith("Revert (identical value to Prefab")) (list[i] as DropdownMenuAction).Execute();
-                }
             }
         }
 
@@ -757,45 +470,16 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         protected virtual void ClearContextMenu(DropdownMenuAction C)
         {
-            if (property != null)
-            {
-                property.serializedObject.Update();
-                property.arraySize = 0;
-                property.serializedObject.ApplyModifiedProperties();
-            }
-
-            if (items != null)
-            {
-                foreach (var el in items)
-                {
-                    collectionBackground.Remove(el);
-                }
-                items.Clear();
-            }
-            property.arraySize = 0;
-            header.UpdateCounter(false);
-        }
-        /// <summary>
-        /// Applies or Reverts Prefab changes before forcing an update.
-        /// </summary>
-        /// <param name="Def"></param>
-        protected virtual void ApplyOrRevertContextMenu(DropdownMenuAction Def)
-        {
-            Def.Execute();
-            property.serializedObject.Update();
-            BuildItems();
-            header.UpdateCounter();
-            TryForceRefreshPrefabMarkers();
+            for (int i = Count - 1; i >= 0; i--) RemoveCommand();
         }
 
-        #endregion
-
-
+        public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
         #endregion
 
         #region Selection
 
         public ListSelection Selection { get; private set; }
+
         public class ListSelection
         {
             public ListSelection(SuperList l) => list = l;
@@ -810,30 +494,34 @@ namespace SLS.ListUtilities.Editor
                 {
                     if (list.items[i].Selected == value) return;
                     list.items[i].Selected = value;
-                    Count = value ? Count + 1 : Count - 1;
+                    if (value)
+                    {
+                        Count++;
+                        if (i < LastSelected) LastSelected = i;
+                        if (i > FirstSelected) FirstSelected = i;
+                    }
+                    else
+                    {
+                        Count--;
+                        if (Count == 0)
+                        {
+                            LastSelected = -1;
+                            FirstSelected = -1;
+                            return;
+                        }
+                        for (int j = FirstSelected; j <= LastSelected; j++) if (this[j]) { FirstSelected = j; break; }
+                        if (Count == 1)
+                        {
+                            LastSelected = FirstSelected;
+                            return;
+                        }
+                        for (int j = LastSelected; j >= FirstSelected; j--) if (this[j]) { LastSelected = j; break; }
+                    }
                 }
             }
 
-            public int FirstSelected
-            {
-                get
-                {
-                    for (int i = 0; i < listCount; i++)
-                        if (this[i])
-                            return i;
-                    return -1;
-                }
-            }
-            public int LastSelected
-            {
-                get
-                {
-                    for (int i = listCount - 1; i >= 0; i--)
-                        if (this[i])
-                            return i;
-                    return -1;
-                }
-            }
+            public int FirstSelected { get; private set; } = -1;
+            public int LastSelected { get; private set; } = -1;
 
             public int NewItemID => Count > 0 ? list.items[LastSelected].Index + 1 : listCount;
 
@@ -865,419 +553,293 @@ namespace SLS.ListUtilities.Editor
                 }
             }
 
+            public List<ListItem> Copy()
+            {
+                List<ListItem> res = new();
+                for (int i = 0; i < listCount; i++) if (this[i]) res.Add(list[i]);
+                return res;
+            }
 
             public void Clear(bool invert = false)
             { for (int i = 0; i < listCount; i++) this[i] = invert; }
         }
         #endregion
 
-        /// <summary>
-        /// Creates and registers an item visual for the element at the given index.
-        /// The configured ItemType acquires its information in BindProperty based on the ID given.
-        /// </summary>
-        /// <param name="ID">Index of the array element to create a visual for.</param>
-        public void CreateItemElement(int ID)
-        {
-            if (ItemType == null) throw new InvalidOperationException("ItemType must be set before creating list items.");
-            if (!typeof(SuperListItem).IsAssignableFrom(ItemType))
-                throw new InvalidOperationException($"ItemType '{ItemType}' must derive from {nameof(SuperListItem)}.");
+        internal bool ReorderingModeActive = false;
 
-            SuperListItem holder = Activator.CreateInstance(ItemType, this, ID) as SuperListItem
-                ?? throw new InvalidOperationException($"Could not create an item of type '{ItemType}'.");
-
-            items.Add(holder);
-            collectionBackground.Add(holder);
-        }
+        #region Delegates
 
         /// <summary>
-        /// Attempt to refresh the prefab markers that may be on this list.
+        /// Delegate for the <see cref="ItemFactory"/> function. <br/>
+        /// No parameters, returns <see cref="ListItem"/>
         /// </summary>
-        public void TryForceRefreshPrefabMarkers()
+        public delegate ListItem ItemFactoryDel();
+        /// <summary>
+        /// Delegate for a provider for the <see cref="Count"/> property.
+        /// </summary>
+        public delegate int CountDel();
+        /// <summary>
+        /// Delegate for the function that should create new values in the underlying data a <see cref="SuperList"/> is representing. <br/>
+        /// Takes in the index to insert, and an optional source to duplicate from.
+        /// </summary>
+        public delegate void ValueFactoryDel(int i, int source = -1);
+        /// <summary>
+        /// Delegate for the function that should delete values from the underlying data a <see cref="SuperList"/> is representing. <br/>
+        /// Takes in the index to remove.
+        /// </summary>
+        public delegate void ValueFurnaceDel(int i);
+        /// <summary>
+        /// Delegate for the function that should reorder values within the underlying data a <see cref="SuperList"/> is representing. <br/>
+        /// Takes in the index of the item and the destination to move it too.
+        /// </summary>
+        public delegate void ValueReorderDel(int index, int destination);
+        /// <summary>
+        /// Delegate for functions that simply pass in a reference to the parent <see cref="SuperList"/>
+        /// </summary>
+        public delegate void SelfProvider(SuperList list);
+
+        #endregion
+
+
+        public abstract class ListItem : VisualElement
         {
-#if UNITY_EDITOR
-            try
+            /// <summary>
+            /// The parent <see cref="SuperList"/> that owns this Item.
+            /// </summary>
+            new public SuperList parent { get; internal set; }
+            protected ListItem()
             {
-                var target = property?.serializedObject?.targetObject;
-                if (target != null) EditorUtility.SetDirty(target);
+                name = "superlist-item";
+                style.Flex(FlexDirection.Row, 1).Align(Align.Center, Justify.FlexStart).Border(vertical: .5f).Colors(null, Color.clear, new(0, 0, 0, .1f)).Radius(4).MinMaxSize(minHeight: 18);
 
-                try
+                dragHandle = new VisualElement().AddTo(this, h =>
                 {
-#if UNITY_EDITOR
-                    // Ensure Unity records instance property modifications so prefab override markers update
-                    UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(target);
-#endif
-                }
-                catch { }
+                    h.name = "superlist-item-grab-symbol";
 
-                // Repaint inspector(s) and hierarchy to prompt Unity to refresh override markers
-                EditorApplication.RepaintHierarchyWindow();
-                var iwType = Type.GetType("UnityEditor.InspectorWindow, UnityEditor");
-                if (iwType != null)
-                {
-                    var wins = UnityEngine.Resources.FindObjectsOfTypeAll(iwType) as UnityEditor.EditorWindow[];
-                }
-                // Best-effort call to repaint all editor windows
-                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
-            }
-            catch { }
-#endif
-        }
+                    h.style
+                        .FixedSize(width: 18)
+                        .Align(null, null, Align.Stretch)
+                        .Flex(shrink: 0)
+                        .Margins(left: 2, right: 2)
+                        .Colors(null, Color.clear, Color.clear)
+                        .Border(0)
+                        .Padding(0);
 
+                    h.style.justifyContent = Justify.Center;
+                    h.style.alignItems = Align.Center;
 
-        public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
+                    h.style.position = Position.Relative;
 
-        public static void AssertProperties(params SerializedProperty[] list)
-        {
-            for (int i = 0; i < list.Length; i++)
-                if (list[i] == null)
-                    throw new Exception("Assertion Failed");
-        }
-    }
-    /// <summary>
-    /// A <see cref="VisualElement"/> that displays an individual item in a <see cref="SuperList"/>.
-    /// </summary>
-    public class SuperListItem : VisualElement
-    {
-        #region Initialization
-        /// <summary>
-        /// Unlike the SuperList itself, it is not recommended to override the constructor heavily. Instead, simply override BindProperty() and get all the data sources from the SuperList.
-        /// </summary>
-        /// <param name="parentList">The list that owns this item.</param>
-        /// <param name="Index">Index of the represented array element.</param>
-        public SuperListItem(SuperList parentList, int Index)
-        {
-            this.parent = parentList;
-            this.Index = Index;
-            BuildBasicElements();
-            BindProperty();
-        }
-        protected void BuildBasicElements()
-        {
-            this.parent = parent;
+                    h.focusable = true;
 
-            name = "superlist-item";
-            style.Flex(FlexDirection.Row, 1).Align(Align.Center, Justify.FlexStart).Border(vertical: .5f).Colors(null, Color.clear, new(0, 0, 0, .1f)).Radius(4).MinMaxSize(minHeight: 18);
+                    // Inner glyph label (purely visual)
+                    var glyph = new Label("≡") { name = "superlist-item-grab-glyph" };
+                    glyph.style
+                        .Text(null, TextAnchor.MiddleCenter)
+                        .Align(null, null, Align.Center)
+                        .FixedSize(width: 16)
+                        .Flex(grow: 0)
+                        .Margins(vertical: 0)
+                        .Colors(Color.gray5);
 
-            dragHandle = new VisualElement().AddTo(this, h =>
-            {
-                h.name = "superlist-item-grab-symbol";
+                    h.Add(glyph);
 
-                h.style
-                    .FixedSize(width: 18)
-                    .Align(null, null, Align.Stretch)
-                    .Flex(shrink: 0)
-                    .Margins(left: 2, right: 2)
-                    .Colors(null, Color.clear, Color.clear)
-                    .Border(0)
-                    .Padding(0);
-
-                h.style.justifyContent = Justify.Center;
-                h.style.alignItems = Align.Center;
-
-                h.style.position = Position.Relative;
-
-                h.focusable = true;
-
-                // Inner glyph label (purely visual)
-                var glyph = new Label("≡") { name = "superlist-item-grab-glyph" };
-                glyph.style
-                    .Text(null, TextAnchor.MiddleCenter)
-                    .Align(null, null, Align.Center)
-                    .FixedSize(width: 16)
-                    .Flex(grow: 0)
-                    .Margins(vertical: 0)
-                    .Colors(Color.gray5);
-
-                h.Add(glyph);
-
-                glyph.RegisterCallback<WheelEvent>((evt) =>
-                {
-                    // evt.delta.y > 0 => scroll up; move up one slot
-                    // evt.delta.y < 0 => scroll down; move down one slot
-                    float dy = evt.delta.y;
-                    int delta = 0;
-                    if (dy > 0f) delta = 1;
-                    else if (dy < 0f) delta = -1;
-
-                    if (delta != 0)
+                    glyph.RegisterCallback<WheelEvent>((evt) =>
                     {
-                        try
-                        {
-                            parent.MoveItem(this, delta);
-                        }
-                        catch { /* defensive: swallow */ }
+                        if (evt.delta.y == 0) return;
+                        parent.ReorderCommand(Index, Index - (int)evt.delta.y);
                         evt.StopPropagation();
-                    }
+                    });
                 });
-            });
 
-            //Register PointerDownEvent that allows trickledown so that tapping anywhere on the Item will select it. :)
-            RegisterCallback<PointerDownEvent>((evt) =>
-            {
-                SelectionOp op =
-                evt.ctrlKey ? SelectionOp.Control
-                : evt.shiftKey ? SelectionOp.Shift
-                : SelectionOp.Normal;
-                parent.Selection.Select(Index, op);
-            }, TrickleDown.TrickleDown);
-        }
-        /// <summary>
-        /// Unlike the SuperList itself, it is not recommended to override the constructor heavily. Instead, simply override this function and get all the data sources from the SuperList.
-        /// </summary>
-        protected virtual void BindProperty()
-        {
-            property = parent.property.GetArrayElementAtIndex(Index);
-            AssertProperties(property);
-            FinishBind();
-        }
-        protected void FinishBind()
-        {
-            if (content != null) this.Remove(content);
-            content = Content();
-            //Make absolutely sure the content at least takes up a minimum amount of space.
-            content.style.flexGrow = 1f;
-            content.style.minHeight = 14;
-            this.Add(content);
-            content.DelayedBuild(() =>
-            {
-                PostContent();
-                if (ContextMenuTarget != null)
+                //Register PointerDownEvent that allows trickledown so that tapping anywhere on the Item will select it. :)
+                RegisterCallback<PointerDownEvent>((evt) =>
                 {
-                    ContextMenuTarget.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                    dragHandle.MoveCallback<ContextClickEvent>(ContextMenuTarget, TrickleDown.TrickleDown);
-                }
-                else
-                    dragHandle.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-
-                (ContextMenuTarget ?? dragHandle)
-                .RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-            });
-        }
-        #endregion Initialization
-
-        #region Data
-        /// <summary>
-        /// The parent <see cref="SuperList"/> that owns this Item.
-        /// </summary>
-        new public SuperList parent { get; protected set; }
-        /// <summary>
-        /// The serialized property tied to the item this element represents.
-        /// </summary>
-        public SerializedProperty property { get; protected set; }
-        /// <summary>
-        /// The "hamburger" icon at the left-most part of the item.
-        /// </summary>
-        public VisualElement dragHandle { get; protected set; }
-        /// <summary>
-        /// The <see cref="VisualElement"/> created to hold the visual information displayed by this item.
-        /// <br/> Created and assigned by <see cref="Content()"/>
-        /// </summary>
-        public VisualElement content { get; protected set; }
-        /// <summary>
-        /// The <see cref="UnityEngine.UIElements.Label"/> that displays the name of the item, should one exist.
-        /// <br/> (Should also be assigned in <see cref="Content"/> or <see cref="PostContent"/> if a proper one exists.)
-        /// </summary>
-        public Label Label { get; protected set; }
-        /// <summary>
-        /// This is the <see cref="VisualElement"/> that the Context Menu for this item should appear when right-clicking.
-        /// <br/> Should be set in <see cref="Content"/> or <see cref="PostContent"/>
-        /// <br/> If nothing is designated as the target, the DragHandle will be used instead.
-        /// </summary>
-        public VisualElement ContextMenuTarget { get; protected set; }
-        /// <summary>
-        /// The Index of this Item within its owning List
-        /// </summary>
-        public int Index { get; protected set; }
-        #endregion Data
+                    SelectionOp op =
+                    evt.ctrlKey ? SelectionOp.Control
+                    : evt.shiftKey ? SelectionOp.Shift
+                    : SelectionOp.Normal;
+                    parent.Selection.Select(Index, op);
+                }, TrickleDown.TrickleDown);
 
 
-        #region Virtuals
-
-
-        /// <summary>
-        /// An overridable function defining how <see cref="content"/> is created.
-        /// </summary>
-        /// <returns></returns>
-        public virtual VisualElement Content()
-        {
-            PropertyField result = new(property);
-            result.style.flexGrow = 1f;
-            result.style.marginRight = 4;
-            result.Bind(property.serializedObject);
-            return result;
-        }
-
-        /// <summary>
-        /// An overridable function happening a frame after <see cref="content"/> is attached to its Panel.
-        /// </summary>
-        protected virtual void PostContent()
-        {
-            Label = content.Q<Label>(null, "unity-label");
-            ContextMenuTarget = Label;
-        }
-
-        #region Context Menus 
-
-        /// <summary>
-        /// An overridable Re-definition function for the Context Menu tied to this item.
-        /// <br/> base implementation should be called in any overrides, as it is responsible for replacing Unity's default Duplicate and Delete Context Menu Items with ones that actually work in SuperLists.
-        /// </summary>
-        /// <param name="evt"></param>
-        protected virtual void ContextMenu(ContextualMenuPopulateEvent evt)
-        {
-            var list = evt.menu.MenuItems();
-            bool duplicateFound = false;
-            bool deleteFound = false;
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i] is not DropdownMenuAction iAction) continue;
-
-                if (iAction.name.StartsWith("Apply to Prefab")) list[i] = new DropdownMenuAction(iAction.name, T => ApplyOrRevertContextMenu(iAction), DropDownMenuStatus);
-                if (iAction.name.StartsWith("Revert")) list[i] = new DropdownMenuAction(iAction.name, T => ApplyOrRevertContextMenu(iAction), DropDownMenuStatus);
-
-                if (iAction.name == "Duplicate Array Element")
-                {
-                    list[i] = new DropdownMenuAction("Duplicate", DuplicateContextMenu, DropDownMenuStatus);
-                    duplicateFound = true;
-                }
-                if (iAction.name == "Delete Array Element")
-                {
-                    list[i] = new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus);
-                    deleteFound = true;
-                }
             }
 
-            if (!duplicateFound)
-                list.Add(new DropdownMenuAction("Duplicate", DuplicateContextMenu, DropDownMenuStatus));
-            if (!deleteFound)
-                list.Add(new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus));
-        }
+            /// <summary>
+            /// The "hamburger" icon at the left-most part of the item.
+            /// </summary>
+            public VisualElement dragHandle { get; protected set; }
+            /// <summary>
+            /// The <see cref="VisualElement"/> created to hold the visual information displayed by this item.
+            /// <br/> Created and assigned by <see cref="Content()"/>
+            /// </summary>
+            public VisualElement content { get; protected set; }
 
-        /// <summary>
-        /// The Action called when the "Duplicate" Context Menu Item is called.
-        /// </summary>
-        /// <param name="C"></param>
-        public virtual void DuplicateContextMenu(DropdownMenuAction C) => parent.DuplicatePropertySlotAt(Index);
-        /// <summary>
-        /// The Action called when the "Delete" Context Menu Item is called.
-        /// </summary>
-        /// <param name="C"></param>
-        public virtual void DeleteContextMenu(DropdownMenuAction C)
-        {
-            if (parent == null) return;
-            parent.DeletePropertySlotAt(Index);
-            //parent.RemoveItemElement(this);
-            parent.BuildItems();
-            parent.TryForceRefreshPrefabMarkers();
-        }
-        /// <summary>
-        /// The Action called when the "Apply to Prefab" or "Revert" Context Menu Items are called.
-        /// <br/> Takes in a copy of the original so it can be executed before running custom logic.
-        /// </summary>
-        /// <param name="Def"></param>
-        public virtual void ApplyOrRevertContextMenu(DropdownMenuAction Def)
-        {
-            Def.Execute();
-            //Update(null);
-        }
+            public sealed override VisualElement contentContainer => content;
+            /// <summary>
+            /// The <see cref="UnityEngine.UIElements.Label"/> that displays the name of the item, should one exist.
+            /// <br/> (Should also be assigned in <see cref="Content"/> or <see cref="PostContent"/> if a proper one exists.)
+            /// </summary>
+            public Label Label { get; set; }
+            /// <summary>
+            /// This is the <see cref="VisualElement"/> that the Context Menu for this item should appear when right-clicking.
+            /// <br/> Should be set in <see cref="Content"/> or <see cref="PostContent"/>
+            /// <br/> If nothing is designated as the target, the DragHandle will be used instead.
+            /// </summary>
+            public VisualElement ContextMenuTarget { get; set; }
+            /// <summary>
+            /// The Index of this Item within its owning List
+            /// </summary>
+            public int Index => parent.IndexOf(this);
+            public VisualElement collectionBackground => base.parent;
 
-        #endregion
-
-        #endregion
-
-        #region Colors
-
-        /// <summary>
-        /// Sets the visual state for if this object is selected, highlighting it blue.
-        /// </summary>
-        public bool Selected
-        {
-            get => selected;
-            set
+            public void Build()
             {
-                selected = value;
-                UpdateBackground();
+                Builder();
+                this.Add(content);
+                content.style.flexGrow = 1f;
+                content.style.minHeight = 14;
+                content.DelayedBuild(() =>
+                {
+                    Label = content.Q<Label>(null, "unity-label");
+                    ContextMenuTarget ??= Label;
+
+                    (ContextMenuTarget ?? dragHandle)
+                    .RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+
+                });
             }
-        }
-        protected bool selected;
-        /// <summary>
-        /// Sets the visual state for if this object is invalid, highlighting it red.
-        /// </summary>
-        public bool Invalid
-        {
-            get => invalid;
-            set
+
+            protected abstract void Builder();
+
+            public abstract void Update();
+
+            #region VisualModifiers
+
+            /// <summary>
+            /// Sets the visual state for if this object is selected, highlighting it blue.
+            /// </summary>
+            public bool Selected
             {
-                invalid = value;
-                UpdateBackground();
+                get => selected;
+                set
+                {
+                    selected = value;
+                    UpdateBackground();
+                }
             }
+            protected bool selected;
+            /// <summary>
+            /// Sets the visual state for if this object is invalid, highlighting it red.
+            /// </summary>
+            public bool Invalid
+            {
+                get => invalid;
+                set
+                {
+                    invalid = value;
+                    UpdateBackground();
+                }
+            }
+            protected bool invalid;
+            /// <summary>
+            /// An overridable function defining how the background of this item is colored based on different states.
+            /// </summary>
+            protected virtual void UpdateBackground() => style.backgroundColor =
+                    selected ? invalid ? SelectionInvalidColor : SelectionColor
+                    : invalid ? InvalidColor : Color.clear;
+
+            public static Color SelectionColor => EditorColors.ButtonClickedBack;
+            public static Color InvalidColor = new(.44f, .24f, .24f);
+            public static Color SelectionInvalidColor = new(.486f, .274f, .428f);
+
+            internal void SetReorderTarget(bool value)
+            {
+                this.style.borderTopWidth = value ? 2f : 0;
+                this.style.borderTopColor = value ? Color.aquamarine : Color.clear;
+            }
+
+            #endregion
+
+            #region Context Menus 
+
+            /// <summary>
+            /// An overridable Re-definition function for the Context Menu tied to this item.
+            /// <br/> base implementation should be called in any overrides, as it is responsible for replacing Unity's default Duplicate and Delete Context Menu Items with ones that actually work in SuperLists.
+            /// </summary>
+            /// <param name="evt"></param>
+            protected virtual void ContextMenu(ContextualMenuPopulateEvent evt)
+            {
+                var list = evt.menu.MenuItems();
+                bool duplicateFound = false;
+                bool deleteFound = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i] is not DropdownMenuAction iAction) continue;
+
+                    if (iAction.name == "Duplicate Array Element")
+                    {
+                        if (parent.allowDuplicate)
+                        {
+                            list[i] = new DropdownMenuAction("Duplicate", DuplicateContextMenu, DropDownMenuStatus);
+                            duplicateFound = true;
+                        }
+                        else evt.menu.RemoveItemAt(i);
+                    }
+                    if (iAction.name == "Delete Array Element")
+                    {
+                        list[i] = new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus);
+                        deleteFound = true;
+                    }
+                }
+
+                if (!duplicateFound && parent.allowDuplicate)
+                    list.Add(new DropdownMenuAction("Duplicate", DuplicateContextMenu, DropDownMenuStatus));
+                if (!deleteFound)
+                    list.Add(new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus));
+            }
+
+            /// <summary>
+            /// The Action called when the "Duplicate" Context Menu Item is called.
+            /// </summary>
+            /// <param name="C"></param>
+            public virtual void DuplicateContextMenu(DropdownMenuAction C)
+            {
+                if (parent.Selection.Count == 0) parent.Selection.Select(Index);
+                parent.Selection.Select(Index);
+                parent.DuplicateCommand();
+            }
+            /// <summary>
+            /// The Action called when the "Delete" Context Menu Item is called.
+            /// </summary>
+            /// <param name="C"></param>
+            public virtual void DeleteContextMenu(DropdownMenuAction C)
+            {
+                if (parent == null) return;
+                if (parent.Selection.Count == 0) parent.Selection.Select(Index);
+                parent.RemoveCommand();
+            }
+
+            public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
+
+            #endregion
+
+            #region Delegates
+
+            /// <summary>
+            /// Delegate for the <see cref="Builder"/> functionality, should setup functionality and design visual elements. <br/>
+            /// Takes in a <see cref="ListItem"/> and returns a <see cref="VisualElement"/>
+            /// </summary>
+            public delegate VisualElement ContentFactory(ListItem This);
+            /// <summary>
+            /// Delegate for functions that simply pass in a reference to this <see cref="ListItem"/>
+            /// </summary>
+            public delegate void SelfProvider(ListItem This);
+
+            #endregion
+
         }
-        protected bool invalid;
-        /// <summary>
-        /// An overridable function defining how the background of this item is colored based on different states.
-        /// </summary>
-        protected virtual void UpdateBackground() => style.backgroundColor =
-                selected ? invalid ? SelectionInvalidColor : SelectionColor
-                : invalid ? InvalidColor : Color.clear;
 
-        public static Color SelectionColor => EditorColors.ButtonClickedBack;
-        public static Color InvalidColor = new(.44f, .24f, .24f);
-        public static Color SelectionInvalidColor = new(.486f, .274f, .428f);
-
-        #endregion
-
-        public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
-
-        public static void AssertProperties(params SerializedProperty[] list)
-        {
-            for (int i = 0; i < list.Length; i++)
-                if (list[i] == null)
-                    throw new Exception("Assertion Failed");
-        }
     }
-    public enum SelectionOp
-    {
-        Normal,
-        ForceSingle,
-        Shift,
-        Control,
-    }
-    public class EnterDataMenu : VisualElement
-    {
-        public EnterDataMenu(Action<string> result, bool Override = false)
-        {
-            if (Override) return;
-            style.flexDirection = FlexDirection.Row;
-            this.Display(false);
-
-            TextField = new TextField("").AddTo(this);
-            TextField.style.flexGrow = 1f;
-
-            Result = result;
-            FinishButton = new Button(Complete).AddTo(this);
-            FinishButton.style.width = 20;
-            FinishButton.text = "+";
-            FinishButton.style.backgroundColor = new Color(.5f, .75f, .5f);
-        }
-
-        public TextField TextField { get; protected set; }
-        public Button FinishButton { get; protected set; }
-        public Action<string> Result { get; protected set; }
-
-        public virtual void Show()
-        {
-            if (!parent.IsDisplay()) parent.Display(true);
-            this.Display(!this.IsDisplay());
-            TextField.Focus();
-        }
-        protected virtual void Complete()
-        {
-            Result?.Invoke(TextField.text);
-            TextField.SetValueWithoutNotify("");
-            this.Display(false);
-        }
-    }
-
-
 
 }

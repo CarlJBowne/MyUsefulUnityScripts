@@ -73,12 +73,12 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
 
 
 
-        internal class ListDrawer : SuperList
+        internal class ListDrawer : SuperListSerial
         {
             public ListDrawer(SerializedProperty listProperty) : base(listProperty)
             {
-                BuildBasicElements();
-                BindProperty(listProperty);
+                BuildDesign();
+                Serialize(listProperty);
             }
 
             public override Type ItemType { get; set; } = typeof(ItemDrawer);
@@ -128,19 +128,19 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
                 }
 
                 property.serializedObject.ApplyModifiedProperties();
-                BuildItems();
+                Populate();
             }
 
-            public override void BuildItems()
+            public override void Populate()
             {
-                base.BuildItems();
+                base.Populate();
                 PostBuildAction?.Invoke();
             }
 
             public Action PostBuildAction;
 
         }
-        internal class ItemDrawer : SuperListItem
+        internal class ItemDrawer : SuperListItemOld
         {
             public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index)
             {

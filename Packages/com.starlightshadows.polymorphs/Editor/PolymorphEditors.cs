@@ -361,7 +361,7 @@ public class PolymorphEditors
         }
     }
 
-    public class ListDrawer : SuperList
+    public class ListDrawer : SuperListSerial
     {
         protected SerializedProperty rootProperty;
         protected FieldInfo fieldInfo;
@@ -378,7 +378,7 @@ public class PolymorphEditors
 
             ShowTypeChooser = () => { ShowChooseTypeMenu(baseType, false, TypeChosen); };
 
-            BuildBasicElements();
+            BuildDesign();
             if (BindImmediately) BindProperty(rootProperty);
         }
 
@@ -417,7 +417,7 @@ public class PolymorphEditors
             Selection.Select(newID);
         }
 
-        public class ItemDrawer : SuperListItem
+        public class ItemDrawer : SuperListItemOld
         {
             public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index) { }
             public new ListDrawer parent => (ListDrawer)base.parent;
@@ -438,7 +438,7 @@ public class PolymorphEditors
         }
 
     }
-    public class DictionaryDrawer : SuperList
+    public class DictionaryDrawer : SuperListSerial
     {
         private readonly FieldInfo fieldInfo;
         private readonly Type targetBaseType;
@@ -461,7 +461,7 @@ public class PolymorphEditors
             }
             catch { LookupTable = null; }
 
-            BuildBasicElements();
+            BuildDesign();
             enterDataMenu = new EnterPolyDataMenu(TypeChosen, targetBaseType).AddTo(collectionBackground);
 
             if (BindImmediately) BindProperty(rootProperty);
@@ -561,9 +561,9 @@ public class PolymorphEditors
 
 
 
-        public override void BuildItems()
+        public override void Populate()
         {
-            base.BuildItems();
+            base.Populate();
             CallUpdateColors();
         }
 
@@ -615,7 +615,7 @@ public class PolymorphEditors
         {
             LookupTable?.RemoveDuplicates();
             property.serializedObject.Update();
-            BuildItems();
+            Populate();
             TryForceRefreshPrefabMarkers();
         }
 
@@ -629,7 +629,7 @@ public class PolymorphEditors
             }
         }
 
-        public class ItemDrawer : SuperListItem
+        public class ItemDrawer : SuperListItemOld
         {
             public ItemDrawer(DictionaryDrawer parentList, int Index) : base(parentList, Index) { }
             public new DictionaryDrawer parent => (DictionaryDrawer)base.parent;

@@ -749,16 +749,16 @@ namespace SLS.ObjectUtilities.Editor
 
 
 
-        public class SuperList : SLS.ListUtilities.Editor.SuperList
+        public class SuperList : SLS.ListUtilities.Editor.SuperListSerial
         {
             public SuperList(SerializedProperty rootProperty, Type unityType, Type interfaceType, UnityEngine.Object[] targets) : base(rootProperty)
             {
-                BuildBasicElements();
+                BuildDesign();
                 this.rootProperty = rootProperty;
                 this.unityType = unityType;
                 this.interfaceType = interfaceType;
                 this.targets = targets;
-                BindProperty(rootProperty.FindPropertyRelative("serial"), rootProperty.displayName);
+                Serialize(rootProperty.FindPropertyRelative("serial"), rootProperty.displayName);
                 header.RegisterCallback<DragUpdatedEvent>(OnDragUpdated);
                 header.RegisterCallback<DragPerformEvent>(OnDragPerform);
             }
@@ -809,7 +809,7 @@ namespace SLS.ObjectUtilities.Editor
                 }
 
                 property.serializedObject.Update();
-                BuildItems();
+                Populate();
                 header.UpdateCounter(true);
                 evt.StopPropagation();
             }
@@ -838,7 +838,7 @@ namespace SLS.ObjectUtilities.Editor
                 });
                 property.serializedObject.ApplyModifiedProperties();
 
-                BuildItems();
+                Populate();
                 header.UpdateCounter(false);
             }
             /// <summary>
@@ -854,7 +854,7 @@ namespace SLS.ObjectUtilities.Editor
                 });
                 property.serializedObject.ApplyModifiedProperties();
 
-                BuildItems();
+                Populate();
                 header.UpdateCounter(false);
             }
 
@@ -864,7 +864,7 @@ namespace SLS.ObjectUtilities.Editor
             public UnityEngine.Object[] targets { get; private set; }
 
         }
-        public class SuperListItem : SLS.ListUtilities.Editor.SuperListItem
+        public class SuperListItem : SLS.ListUtilities.Editor.SuperListItemOld
         {
             public SuperListItem(SuperList parentList, int Index) : base(parentList, Index) { }
             public new SuperList parent => (SuperList)base.parent;

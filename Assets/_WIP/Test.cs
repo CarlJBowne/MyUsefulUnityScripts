@@ -3,17 +3,17 @@ using System.Collections.Generic;
 using UnityEngine;
 using SLS.ListUtilities;
 using System.Diagnostics;
-using SLS.ObjectUtilities;
+//using SLS.ObjectUtilities;
 
 #if UNITY_EDITOR
 #endif
 
 public class Test : MonoBehaviour, ITestable
 {
-    [Required, InlineComponent]
+    //[Required, InlineComponent]
     public Rigidbody rb;
 
-    private void Reset() => this.ResetComponents();
+    //private void Reset() => this.ResetComponents();
 }
 
 
@@ -30,6 +30,7 @@ public class Yeet
     }
 }
 
+/*
 [System.Serializable]
 public abstract class PolymorphTest : Polymorph
 {
@@ -50,4 +51,4 @@ public abstract class PolymorphTest : Polymorph
     {
         public char C = 'a';
     }
-}
+}*/

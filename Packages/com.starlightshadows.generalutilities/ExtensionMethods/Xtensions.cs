@@ -5,6 +5,8 @@ using System.Linq;
 using System.Runtime.Serialization.Formatters.Binary;
 using UnityEngine;
 using System.Reflection;
+using static Codice.CM.Common.CmCallContext;
+
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -272,15 +274,46 @@ public static class Xtensions_Types
                     ).ToList();
     }
 
-    public static Type FindGenericAncestor(this Type start, int maxSteps = 5)
+    public static Type FindGenericAncestor(this Type type, int maxSteps = 15)
     {
         int i = 0;
         do
         {
-            if (start.IsGenericType) return start;
-            start = start.BaseType;
-        } while (i++ < maxSteps && start != null);
+            if (type.IsGenericType) return type;
+            type = type.BaseType;
+        } while (i++ < maxSteps && type != null);
         return null;
+    }
+    /// <summary>
+    /// Walks up the inheritance hierarchy (and interfaces) of a type to find a matching 
+    /// open generic target type, returning its concrete generic type arguments.
+    /// </summary>
+    public static Type[] GetGenericArguments(this Type type, Type targetGenericDefinition, int maxSteps = 15)
+    {
+        if (type == null) 
+            throw new ArgumentNullException(nameof(type));
+        if (targetGenericDefinition == null) 
+            throw new ArgumentNullException(nameof(targetGenericDefinition));
+        if (!targetGenericDefinition.IsGenericTypeDefinition)
+            throw new ArgumentException("Target type must be an open generic type definition (e.g., typeof(Dictionary<,>)).", nameof(targetGenericDefinition));
+
+        if (targetGenericDefinition.IsInterface)
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments();
+            Type matchingInterface = type.GetInterfaces()
+                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == targetGenericDefinition);
+            return matchingInterface?.GetGenericArguments() ?? default;
+        }
+
+        int i = 0;
+        do
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments();
+            type = type.BaseType;
+        }
+        while (i++ < maxSteps && type != null);
+
+        return default;
     }
 
     public static PropertyInfo GetFrontingProperty(this FieldInfo f)
