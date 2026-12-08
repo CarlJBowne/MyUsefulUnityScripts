@@ -10,8 +10,7 @@ using System.Diagnostics;
 
 public class Test : MonoBehaviour, ITestable
 {
-    //[Required, InlineComponent]
-    public Rigidbody rb;
+    public HashedListS<GameObject> gos;
 
     //private void Reset() => this.ResetComponents();
 }

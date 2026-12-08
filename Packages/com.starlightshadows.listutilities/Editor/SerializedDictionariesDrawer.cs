@@ -18,18 +18,11 @@ namespace SLS.ListUtilities.Editor
 
         public class ListDrawer : SuperListSerial
         {
-            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty.displayName)
-            {
-                Serialize(rootProperty, fieldInfo);
-                //NewItemInput = new(PostItemNaming);
-                //collectionBackground.Add(NewItemInput);
-                EstablishGetButton();
-                Populate();
-                UpdateDupes();
-            }
+            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
             public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
             {
+
                 //Type setup.
                 LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
                 Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(DictionaryS<,>));
@@ -37,10 +30,11 @@ namespace SLS.ListUtilities.Editor
                 KeyType = types[0];
 
                 this.rootProperty = rootProperty;
-                KeysProperty = rootProperty.FindPropertyRelative("serializedKeys");
-                property = rootProperty.FindPropertyRelative("serializedValues");
+                KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
+                property = rootProperty.FindBackingFieldRelative("serializedValues");
                 AssertProperties(rootProperty, KeysProperty, property);
                 header.Foldout.BindProperty(rootProperty);
+                UpdateDupes();
             }
 
             public override bool allowCounterEdit => false;
@@ -118,7 +112,13 @@ namespace SLS.ListUtilities.Editor
             }
 
 
-            public void UpdateDupes() => isDuplicate = LookupTable.Duplicates();
+            public void UpdateDupes(bool applyToItems = false)
+            {
+                isDuplicate = LookupTable.Duplicates();
+                if (applyToItems)
+                    for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
+                        items[i].UpdateBackground();
+            }
 
 
         }
@@ -130,6 +130,7 @@ namespace SLS.ListUtilities.Editor
             public VisualElement KeyField { get; protected set; }
             public PropertyField ValueField { get; protected set; }
 
+            public override bool Invalid { get => parent.isDuplicate[Index]; set { } }
 
             protected override void Builder()
             {
@@ -172,58 +173,61 @@ namespace SLS.ListUtilities.Editor
 
             protected virtual void BuildKeyField()
             {
-                if (KeyField != null) KeyField.Unbind();
-                VisualElement createdKeyField;
-                if (parent.KeyType == typeof(string)) createdKeyField = new TextField();
-                else if (parent.KeyType == typeof(int)) createdKeyField = new IntegerField();
-                else if (parent.KeyType == typeof(float)) createdKeyField = new FloatField();
-                else if (parent.KeyType == typeof(double)) createdKeyField = new DoubleField();
-                else createdKeyField = new PropertyField(KeyProp, "");
-
-                // Configure KeyField common properties
-                if (createdKeyField is TextField t)
+                KeyField?.Unbind();
+                if (parent.KeyType == typeof(string))
                 {
-                    t.label = "";
-                    t.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                    t.style.top = 0;
-                    t.SetValueWithoutNotify(KeyProp.stringValue);
-                    t.BindProperty(KeyProp);
-                    t.isDelayed = true;
+                    var createdKeyField = new TextField();
+                    KeyField = createdKeyField;
+                    createdKeyField.label = "";
+                    createdKeyField.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    createdKeyField.style.top = 0;
+                    createdKeyField.SetValueWithoutNotify(KeyProp.stringValue);
+                    createdKeyField.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    createdKeyField.BindProperty(KeyProp);
+                    //createdKeyField.isDelayed = true;
                 }
-                else if (createdKeyField is IntegerField i)
+                else if (parent.KeyType == typeof(int))
                 {
-                    i.label = "";
-                    i.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                    i.style.top = 0;
-                    i.SetValueWithoutNotify(KeyProp.intValue);
-                    i.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
-                    i.BindProperty(KeyProp);
-                    i.isDelayed = true;
+                    var createdKeyField = new IntegerField();
+                    KeyField = createdKeyField;
+                    createdKeyField.label = "";
+                    createdKeyField.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    createdKeyField.style.top = 0;
+                    createdKeyField.SetValueWithoutNotify(KeyProp.intValue);
+                    createdKeyField.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    createdKeyField.BindProperty(KeyProp);
+                    createdKeyField.isDelayed = true;
                 }
-                else if (createdKeyField is FloatField f)
+                else if (parent.KeyType == typeof(float))
                 {
-                    f.label = "";
-                    f.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                    f.style.top = 0;
-                    f.SetValueWithoutNotify(KeyProp.floatValue);
-                    f.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
-                    f.BindProperty(KeyProp);
-                    f.isDelayed = true;
+                    var createdKeyField = new FloatField();
+                    KeyField = createdKeyField;
+                    createdKeyField.label = "";
+                    createdKeyField.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    createdKeyField.style.top = 0;
+                    createdKeyField.SetValueWithoutNotify(KeyProp.floatValue);
+                    createdKeyField.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    createdKeyField.BindProperty(KeyProp);
+                    createdKeyField.isDelayed = true;
                 }
-                else if (createdKeyField is DoubleField d)
+                else if (parent.KeyType == typeof(double))
                 {
-                    d.label = "";
-                    d.style.maxHeight = EditorGUIUtility.singleLineHeight;
-                    d.style.top = 0;
-                    d.SetValueWithoutNotify(KeyProp.doubleValue);
-                    d.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
-                    d.BindProperty(KeyProp);
-                    d.isDelayed = true;
+                    var createdKeyField = new DoubleField();
+                    KeyField = createdKeyField;
+                    createdKeyField.label = "";
+                    createdKeyField.style.maxHeight = EditorGUIUtility.singleLineHeight;
+                    createdKeyField.style.top = 0;
+                    createdKeyField.SetValueWithoutNotify(KeyProp.doubleValue);
+                    createdKeyField.RegisterValueChangedCallback(evt => UpdateKey(evt.newValue));
+                    createdKeyField.BindProperty(KeyProp);
+                    createdKeyField.isDelayed = true;
                 }
-                else if (createdKeyField is PropertyField pf)
+                else
                 {
-                    pf.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                    pf.RegisterValueChangeCallback(evt =>
+                    var createdKeyField = new PropertyField(KeyProp, "");
+                    KeyField = createdKeyField;
+                    createdKeyField.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+                    createdKeyField.RegisterValueChangeCallback(evt =>
                     {
                         SerializedProperty p = evt.changedProperty;
                         if (p.propertyType == SerializedPropertyType.ObjectReference) UpdateKey(p.objectReferenceValue);
@@ -231,8 +235,9 @@ namespace SLS.ListUtilities.Editor
                     });
                 }
 
-                createdKeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
-                KeyField = createdKeyField;
+
+
+                KeyField.style.flexBasis = new Length(30, LengthUnit.Percent);
             }
 
             protected virtual void BuildValueField()
@@ -307,17 +312,17 @@ namespace SLS.ListUtilities.Editor
 
             }
 
-            protected override void UpdateBackground()
-            {
-                base.UpdateBackground();
-                Invalid = parent.isDuplicate[Index];
-            }
-
             protected virtual void UpdateKey(object newValue)
             {
                 parent.UpdateDupes();
                 UpdateBackground();
-                for (int i = Index + 1; i < parent.visCount; i++) parent[i].UpdateBackground();
+                for (int i = Index; i < parent.visCount; i++) parent[i].UpdateBackground();
+            }
+
+            public override void Update()
+            {
+                base.Update();
+                UpdateBackground();
             }
 
             protected override void ContextMenu(ContextualMenuPopulateEvent evt)
@@ -363,20 +368,23 @@ namespace SLS.ListUtilities.Editor
                 //Type setup.
                 LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
                 Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(HashedListS<>));
-                ValueType = types[1];
+                ValueType = types[0];
                 KeyType = typeof(string);
 
                 this.rootProperty = rootProperty;
-                KeysProperty = rootProperty.FindPropertyRelative("serializedKeys");
-                HashesProperty = property.FindPropertyRelative("serializedHashes");
-                property = rootProperty.FindPropertyRelative("serializedValues");
+                KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
+                HashesProperty = rootProperty.FindBackingFieldRelative("serializedHashes");
+                property = rootProperty.FindBackingFieldRelative("serializedValues");
                 AssertProperties(rootProperty, KeysProperty, property);
                 header.Foldout.BindProperty(rootProperty);
+                UpdateDupes();
             }
 
             public SerializedProperty HashesProperty { get; private set; }
 
             public static Type HashType { get; } = typeof(int);
+
+            public override SuperList.ListItem ItemFactory() => new ItemDrawer();
 
             public override void ValueFactory(int i, int source = -1)
             {
@@ -511,6 +519,7 @@ namespace SLS.ListUtilities.Editor
             protected virtual void UpdateKey(ChangeEvent<string> evt)
             {
                 HashProp.intValue = evt.newValue.Hash();
+                HashProp.serializedObject.ApplyModifiedProperties();
                 KeyField.tooltip = $"Hash: {HashProp.intValue}";
                 parent.UpdateDupes();
                 UpdateBackground();

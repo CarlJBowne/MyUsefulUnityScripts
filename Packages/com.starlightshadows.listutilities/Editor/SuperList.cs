@@ -11,12 +11,13 @@ namespace SLS.ListUtilities.Editor
 {
     public abstract class SuperList : VisualElement
     {
+        protected SuperList() { }
         protected SuperList(string title) => BuildDesign(title);
 
-        public void BuildDesign(string title)
+        public void BuildDesign(string title, Header customHeader = null)
         {
             if (header != null) return;
-            header = new Header(this, title).AddTo(this);
+            header = customHeader?.AddTo(this) ?? new Header(this, title).AddTo(this);
             Selection = new(this);
             collectionBackground = new VisualElement().AddTo(this, b =>
             {
@@ -27,6 +28,7 @@ namespace SLS.ListUtilities.Editor
                     .Radius(0, bottom: 4)
                     .Flex(FlexDirection.Column)
                     .Display(false);
+                b.Display(header.Foldout.value);
             });
             Undo.undoRedoPerformed += UndoRedoPerformed;
             this.RegisterCallbackOnce<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= UndoRedoPerformed);
@@ -83,6 +85,10 @@ namespace SLS.ListUtilities.Editor
                     }
                 }.AddTo(this, F =>
                 {
+                    Toggle = F.Q<Toggle>();
+                    Toggle.style.marginLeft = 0;
+                    Label = Toggle.labelElement;
+
                     F.DelayedBuild(() =>
                     {
                         F.RegisterValueChangedCallback(ev => parent.collectionBackground.Display(ev.newValue));
@@ -91,12 +97,7 @@ namespace SLS.ListUtilities.Editor
 
                         F.RegisterValueChangedCallback(ButtonClicked);
 
-                        Toggle = F.Q<Toggle>(null, Foldout.toggleUssClassName);
-                        if (Toggle != null) Toggle.style.marginLeft = 0;
-
-                        Label = F.Q<Label>(null, "unity-label");
-
-                        FoldoutArrow = F.Q<VisualElement>(null, "unity-foldout__checkmark");
+                        FoldoutArrow = Toggle.Q<VisualElement>(null, Foldout.checkmarkUssClassName); //unity-foldout__checkmark
                         UpdateCounter();
                     });
                 });
@@ -125,7 +126,8 @@ namespace SLS.ListUtilities.Editor
                 });
                 Add(Counter);
 
-                ButtonRow = new();
+                ButtonRow = new VisualElement().AddTo(this);
+                ButtonRow.style.flexDirection = FlexDirection.Row;
 
                 AddButton = CreateButton(Parent.AddCommand, "+", Color.lightGreen);
                 AddButton.style.Text(20, align: TextAnchor.MiddleCenter).Radius(0, topLeft: 6);
@@ -136,7 +138,6 @@ namespace SLS.ListUtilities.Editor
                 DeleteButton.Display(parent.allowDelete);
 
                 Foldout.text = title;
-                parent.collectionBackground.Display(Foldout.value);
             }
 
             /// <summary>
@@ -208,12 +209,14 @@ namespace SLS.ListUtilities.Editor
                 Counter.SetValueWithoutNotify(parent.visCount);
                 if (parent.visCount > 0)
                 {
+                    if (!Foldout.enabledSelf) Foldout.SetEnabled(true);
                     if (FoldoutArrow != null && !FoldoutArrow.visible) FoldoutArrow.visible = true;
                     if (expand) Foldout.value = true;
                 }
                 else
                 {
                     Foldout.value = false;
+                    Foldout.SetEnabled(false);
                     if (FoldoutArrow != null) FoldoutArrow.visible = false;
                 }
             }
@@ -234,8 +237,8 @@ namespace SLS.ListUtilities.Editor
 
             public string text
             {
-                get => Label.text;
-                set => Label.text = value;
+                get => Foldout.text;
+                set => Foldout.text = value;
             }
         }
 
@@ -268,11 +271,8 @@ namespace SLS.ListUtilities.Editor
             else
             {
                 items.Insert(insertIndex, item);
-                for (int i = insertIndex; i < visCount; i++)
-                {
-                    items[i].BringToFront();
-                    items[i].Update();
-                }
+                collectionBackground.Insert(insertIndex, item);
+                for (int i = insertIndex + 1; i < visCount; i++) items[i].Update();
             }
             header.UpdateCounter();
         }
@@ -299,13 +299,18 @@ namespace SLS.ListUtilities.Editor
 
             Depopulate();
 
-            for (int i = 0; i < Count; i++) AddItem(ItemFactory());
+            for (int i = 0; i < Count; i++)
+            {
+                ListItem item = ItemFactory();
+                AddItem(item);
+                item.Build();
+            }
             return this;
         }
 
         public virtual void Depopulate()
         {
-            for (int i = 0; i < items.Count; i++) items[i].RemoveFromHierarchy();
+            collectionBackground.Clear();
             items.Clear();
         }
 
@@ -416,13 +421,17 @@ namespace SLS.ListUtilities.Editor
         }
         public virtual void ReorderCommand(int index, int destination)
         {
-            if (!allowReorder) return;
+            if (!allowReorder || index < 0 || destination < 0 || index >= visCount || destination >= visCount) return;
+            Selection[destination] = false;
+            Selection[index] = false;
             ValueReorder(index, destination);
             ListItem storedItem = items[index];
             items.Remove(storedItem);
             collectionBackground.Remove(storedItem);
             items.Insert(destination, storedItem);
-            collectionBackground.Insert(destination + collectionBackground.IndexOf(items[0]), storedItem);
+            collectionBackground.Insert(destination, storedItem);
+            for (int i = Mathf.Min(index, destination); i < visCount; i++) items[i].Update();
+            Selection[storedItem] = true;
         }
 
         protected virtual void UndoRedoPerformed()
@@ -470,6 +479,7 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         protected virtual void ClearContextMenu(DropdownMenuAction C)
         {
+            Selection.Clear();
             for (int i = Count - 1; i >= 0; i--) RemoveCommand();
         }
 
@@ -497,7 +507,7 @@ namespace SLS.ListUtilities.Editor
                     if (value)
                     {
                         Count++;
-                        if (i < LastSelected) LastSelected = i;
+                        if (i < LastSelected || LastSelected == -1) LastSelected = i;
                         if (i > FirstSelected) FirstSelected = i;
                     }
                     else
@@ -519,11 +529,16 @@ namespace SLS.ListUtilities.Editor
                     }
                 }
             }
+            public bool this[ListItem i]
+            {
+                get => this[i.Index];
+                set => this[i.Index] = value;
+            }
 
             public int FirstSelected { get; private set; } = -1;
             public int LastSelected { get; private set; } = -1;
 
-            public int NewItemID => Count > 0 ? list.items[LastSelected].Index + 1 : listCount;
+            public int NewItemID => Count > 0 ? LastSelected : listCount;
 
             public void Select(int target, SelectionOp type = SelectionOp.ForceSingle)
             {
@@ -612,11 +627,11 @@ namespace SLS.ListUtilities.Editor
                 name = "superlist-item";
                 style.Flex(FlexDirection.Row, 1).Align(Align.Center, Justify.FlexStart).Border(vertical: .5f).Colors(null, Color.clear, new(0, 0, 0, .1f)).Radius(4).MinMaxSize(minHeight: 18);
 
-                dragHandle = new VisualElement().AddTo(this, h =>
+                dragHandle = new VisualElement();
                 {
-                    h.name = "superlist-item-grab-symbol";
+                    dragHandle.name = "superlist-item-grab-symbol";
 
-                    h.style
+                    dragHandle.style
                         .FixedSize(width: 18)
                         .Align(null, null, Align.Stretch)
                         .Flex(shrink: 0)
@@ -625,12 +640,12 @@ namespace SLS.ListUtilities.Editor
                         .Border(0)
                         .Padding(0);
 
-                    h.style.justifyContent = Justify.Center;
-                    h.style.alignItems = Align.Center;
+                    dragHandle.style.justifyContent = Justify.Center;
+                    dragHandle.style.alignItems = Align.Center;
 
-                    h.style.position = Position.Relative;
+                    dragHandle.style.position = Position.Relative;
 
-                    h.focusable = true;
+                    dragHandle.focusable = true;
 
                     // Inner glyph label (purely visual)
                     var glyph = new Label("≡") { name = "superlist-item-grab-glyph" };
@@ -642,15 +657,17 @@ namespace SLS.ListUtilities.Editor
                         .Margins(vertical: 0)
                         .Colors(Color.gray5);
 
-                    h.Add(glyph);
+                    dragHandle.Add(glyph);
 
                     glyph.RegisterCallback<WheelEvent>((evt) =>
                     {
                         if (evt.delta.y == 0) return;
-                        parent.ReorderCommand(Index, Index - (int)evt.delta.y);
+                        parent.ReorderCommand(Index, Index + evt.delta.y.Sign());
                         evt.StopPropagation();
                     });
-                });
+
+                }
+                hierarchy.Add(dragHandle);
 
                 //Register PointerDownEvent that allows trickledown so that tapping anywhere on the Item will select it. :)
                 RegisterCallback<PointerDownEvent>((evt) =>
@@ -696,7 +713,7 @@ namespace SLS.ListUtilities.Editor
             public void Build()
             {
                 Builder();
-                this.Add(content);
+                this.hierarchy.Add(content);
                 content.style.flexGrow = 1f;
                 content.style.minHeight = 14;
                 content.DelayedBuild(() =>
@@ -719,7 +736,7 @@ namespace SLS.ListUtilities.Editor
             /// <summary>
             /// Sets the visual state for if this object is selected, highlighting it blue.
             /// </summary>
-            public bool Selected
+            public virtual bool Selected
             {
                 get => selected;
                 set
@@ -732,7 +749,7 @@ namespace SLS.ListUtilities.Editor
             /// <summary>
             /// Sets the visual state for if this object is invalid, highlighting it red.
             /// </summary>
-            public bool Invalid
+            public virtual bool Invalid
             {
                 get => invalid;
                 set
@@ -745,9 +762,9 @@ namespace SLS.ListUtilities.Editor
             /// <summary>
             /// An overridable function defining how the background of this item is colored based on different states.
             /// </summary>
-            protected virtual void UpdateBackground() => style.backgroundColor =
-                    selected ? invalid ? SelectionInvalidColor : SelectionColor
-                    : invalid ? InvalidColor : Color.clear;
+            public virtual void UpdateBackground() => style.backgroundColor = parent == null ? InvalidColor :
+                    Selected ? Invalid ? SelectionInvalidColor : SelectionColor
+                    : Invalid ? InvalidColor : Color.clear;
 
             public static Color SelectionColor => EditorColors.ButtonClickedBack;
             public static Color InvalidColor = new(.44f, .24f, .24f);
@@ -806,7 +823,6 @@ namespace SLS.ListUtilities.Editor
             public virtual void DuplicateContextMenu(DropdownMenuAction C)
             {
                 if (parent.Selection.Count == 0) parent.Selection.Select(Index);
-                parent.Selection.Select(Index);
                 parent.DuplicateCommand();
             }
             /// <summary>

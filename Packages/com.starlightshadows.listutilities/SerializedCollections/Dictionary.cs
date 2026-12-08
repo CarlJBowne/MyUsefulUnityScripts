@@ -19,9 +19,9 @@ namespace SLS.ListUtilities
         IReadOnlyList<TV>, IReadOnlyCollection<TV>
     {
         [field: SerializeField]
-        protected virtual List<TK> serializedKeys { get; } = new();
+        protected virtual List<TK> serializedKeys { get; set; } = new();
         [field: SerializeField]
-        protected virtual List<TV> serializedValues { get; } = new();
+        protected virtual List<TV> serializedValues { get; set; } = new();
 
         public void Clone(DictionaryS<TK, TV> source, DictionaryCloneOp op = DictionaryCloneOp.Transfer)
         {
@@ -267,6 +267,6 @@ namespace SLS.ListUtilities
     public class DictionarySReference<TK, TV> : DictionaryS<TK, TV>
     {
         [field: SerializeField, SerializeReference] 
-        protected override List<TV> serializedValues { get; } = new();
+        protected override List<TV> serializedValues { get; set; } = new();
     }
 }

@@ -30,28 +30,26 @@ namespace SLS.ListUtilities.Editor
         /// <param name="itemFactory">Optional override of the ItemFactory method.<br/>
         /// A function with an <see cref="int"/> parameter returning a <see cref="SuperListItemOld"/>.
         /// </param>
-        public SuperListSerial(SerializedProperty rootProperty, FieldInfo fieldInfo, SerializedProperty realProperty = null, string overrideTitle = null) : base("SerializedList")
+        public SuperListSerial(SerializedProperty rootProperty, FieldInfo fieldInfo, SerializedProperty realProperty = null) : base("SerializedList")
         {
-            BuildDesign(rootProperty, overrideTitle);
+            BindHeader(rootProperty);
             Serialize(realProperty ?? rootProperty, fieldInfo);
             Populate();
             EstablishGetButton();
         }
-        /// <summary>
-        /// Basic Constructor that does not perform <see cref="Serialize(SerializedProperty, FieldInfo)"/> or <see cref="Populate"/>. Do that manually after setting important data.
-        /// </summary>
-        protected SuperListSerial(string title) : base(title) { }
 
         /// <summary>
         /// Builds the visual structure of the list (header and collection container). Also binds the header to the provided Root Property.
         /// </summary>
         /// <param name="rootProperty"></param>
         /// <param name="overrideTitle"></param>
-        public void BuildDesign(SerializedProperty rootProperty, string overrideTitle = null)
+        public void BindHeader(SerializedProperty rootProperty)
         {
             AssertProperties(rootProperty);
-            header.text = overrideTitle ?? rootProperty.displayName;
+            header.text = rootProperty.displayName;
             header.Foldout.BindProperty(rootProperty);
+            header.Foldout.value = rootProperty.isExpanded;
+            collectionBackground.Display(rootProperty.isExpanded);
         }
 
         /// <summary>
@@ -123,7 +121,7 @@ namespace SLS.ListUtilities.Editor
         public static void ValueFurnaceOnProperty(SerializedProperty property, int i)
         {
             int prevCount = property.arraySize;
-            bool mayStillExist = property.GetArrayElementAtIndex(i).propertyType == SerializedPropertyType.ObjectReference;
+            bool mayStillExist = property.GetArrayElementAtIndex(i)?.propertyType == SerializedPropertyType.ObjectReference;
             property.DeleteArrayElementAtIndex(i);
 
             // Sometimes Unity doesn't propertly delete values. If so, do it again. Because we ball.

@@ -13,7 +13,7 @@ namespace SLS.ListUtilities.Editor
 		{
 			Type objectType = fieldInfo.FieldType.GetGenericArguments(typeof(BaseList<>))[0];
 
-			SuperListSerial list = new(property, fieldInfo, property.FindBackingFieldRelative("serializedValues"), preferredLabel);
+			SuperListSerial list = new(property, fieldInfo, property.FindBackingFieldRelative("serializedValues"));
 
 			return list;
 		}

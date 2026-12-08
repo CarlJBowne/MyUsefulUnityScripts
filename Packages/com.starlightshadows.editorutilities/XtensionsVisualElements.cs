@@ -569,7 +569,11 @@ namespace SLS.EditorUtilities
             v.display = value ? DisplayStyle.Flex : DisplayStyle.None;
             return v;
         }
-        public static void Display(this VisualElement v, bool value) => v.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+        public static void Display(this VisualElement v, bool value)
+        {
+            if (v == null) return;
+            v.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+        }
         public static bool IsDisplay(this VisualElement v) => v.style.display == DisplayStyle.Flex;
 
 

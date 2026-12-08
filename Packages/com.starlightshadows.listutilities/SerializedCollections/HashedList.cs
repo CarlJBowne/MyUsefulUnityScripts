@@ -15,7 +15,9 @@ namespace SLS.ListUtilities
     public class HashedListS<T> : DictionaryS<string, T>
     {
         [field: SerializeField, FormerlySerializedAs("serializedHashes")]
-        protected virtual List<int> serializedHashes { get; } = new();
+        protected virtual List<int> serializedHashes { get; set; } = new();
+
+        public const string serializedHashesName = nameof(serializedHashes);
 
         public IReadOnlyList<int> Hashes => serializedHashes;
 
@@ -198,7 +200,7 @@ namespace SLS.ListUtilities
     [Serializable]
     public class HashedListSReference<T> : HashedListS<T>
     {
-        [field: SerializeField, SerializeReference] protected override List<T> serializedValues { get; } = new();
+        [field: SerializeField, SerializeReference] protected override List<T> serializedValues { get; set; } = new();
     }
 
 }
