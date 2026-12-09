@@ -149,6 +149,8 @@ namespace SLS.ListUtilities.Editor
                     KeyField?.Unbind();
                     ValueField?.Unbind();
 
+                    property.serializedObject.Update();
+
                     (KeyField as IBindable).BindProperty(KeyProp);
                     ValueField.BindProperty(property);
                     UpdateBackground();
@@ -350,6 +352,8 @@ namespace SLS.ListUtilities.Editor
                 if (!deleteFound)
                     list.Add(new DropdownMenuAction("Delete", DeleteContextMenu, DropDownMenuStatus));
             }
+
+            public override string ToString() => $"{(parent != null ? Index : -1)} -- {(KeyField is TextField f ? f.value : "")}";
         }
 
     }

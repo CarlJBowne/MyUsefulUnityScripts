@@ -54,9 +54,9 @@ namespace SLS.ListUtilities.Editor
         public override int Count => CountSource();
 
 
-        public override void ValueFactory(int i, int source = -1) => valueFactory(i, source);
-        public override void ValueFurnace(int i) => valueFurnace(i);
-        public override void ValueReorder(int index, int destination) => valueReorder(index, destination);
+        public override void ValueFactory(int i, int source = -1) => valueFactory?.Invoke(i, source);
+        public override void ValueFurnace(int i) => valueFurnace?.Invoke(i);
+        public override void ValueReorder(int index, int destination) => valueReorder?.Invoke(index, destination);
 
         #region Delegates
         /// <summary>
