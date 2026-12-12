@@ -32,7 +32,7 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
             serializedObject.Update();
             eventsListProperty = serializedObject.FindProperty(nameof(TimedEvents.events));
             list = new ListDrawer(eventsListProperty).AddTo(root);
-            list.PostBuildAction += () => emptyLabel.visible = list.items.Count == 0;
+            list.PostBuildAction += () => emptyLabel.visible = list.visCount == 0;
 
             emptyLabel = new Label(noEventsHelpBoxText)
             {
@@ -75,23 +75,24 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
 
         internal class ListDrawer : SuperListSerial
         {
-            public ListDrawer(SerializedProperty listProperty) : base(listProperty)
+            public ListDrawer(SerializedProperty listProperty) : base("Timed Events")
             {
-                BuildDesign();
-                Serialize(listProperty);
+                BindHeader(listProperty);
+                Serialize(listProperty, null);
+                Populate();
+                EstablishGetButton();
             }
 
-            public override Type ItemType { get; set; } = typeof(ItemDrawer);
+            public override SuperList.ListItem ItemFactory() => new ItemDrawer();
 
             public override bool allowReorder => false;
 
-
-            public override void SetOrCreateItemValue(int ID, object input = null)
+            public override void ValueFactory(int index, int source = -1)
             {
-                base.SetOrCreateItemValue(ID, input);
-                if (ID == 0) return;
-                property.GetArrayElementAtIndex(ID).FindPropertyRelative("time").floatValue =
-                    property.GetArrayElementAtIndex(ID - 1).FindPropertyRelative("time").floatValue + .001f;
+                ValueFactoryOnProperty(property, index, source);
+                if (index > 0)
+                    property.GetArrayElementAtIndex(index).FindPropertyRelative("time").floatValue =
+                        property.GetArrayElementAtIndex(index - 1).FindPropertyRelative("time").floatValue + .001f;
                 property.serializedObject.ApplyModifiedProperties();
             }
 
@@ -123,29 +124,23 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
                 }
 
                 if (dest != index)
-                {
-                    property.MoveArrayElement(index, dest);
-                }
+                    ValueReorder(index, dest);
 
-                property.serializedObject.ApplyModifiedProperties();
                 Populate();
             }
 
-            public override void Populate()
+            public override SLS.ListUtilities.Editor.SuperList Populate()
             {
                 base.Populate();
                 PostBuildAction?.Invoke();
+                return this;
             }
 
             public Action PostBuildAction;
 
         }
-        internal class ItemDrawer : SuperListItemOld
+        internal class ItemDrawer : SuperListSerial.ListItem
         {
-            public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index)
-            {
-            }
-
             public new ListDrawer parent => (ListDrawer)base.parent;
 
             public SerializedProperty TimeProp { get; private set; }
@@ -153,7 +148,21 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
             public SerializedProperty EventProp { get; private set; }
             public PropertyField EventField { get; private set; }
 
-            public override VisualElement Content()
+            protected override void Serialize(bool reserialize = false)
+            {
+                property = propertyGetter;
+                TimeProp = property.FindPropertyRelative("time");
+                EventProp = property.FindPropertyRelative("output");
+                AssertProperties(property, TimeProp, EventProp);
+
+                if (!reserialize) return;
+                TimeField?.Unbind();
+                EventField?.Unbind();
+                TimeField?.BindProperty(TimeProp);
+                EventField?.BindProperty(EventProp);
+            }
+
+            protected override VisualElement BuildContent()
             {
                 TimeProp = property.FindPropertyRelative("time");
                 EventProp = property.FindPropertyRelative("output");

@@ -22,14 +22,11 @@ namespace SLS.ListUtilities.Editor
         #region Initialization
 
         /// <summary>
-        /// Basic Constructor for binding to a <see cref="SerializedProperty"/> Array.
+        /// Binds the list to a <see cref="SerializedProperty"/> array.
         /// </summary>
-        /// <param name="rootProperty">The Root Property of the object being displayed.</param>
-        /// <param name="realProperty">An optional "reaL" property that is an actual array. For more complex binding behavior, make a new constructor.</param>
-        /// <param name="overrideTitle">Override the title to be displayed on the header.</param>
-        /// <param name="itemFactory">Optional override of the ItemFactory method.<br/>
-        /// A function with an <see cref="int"/> parameter returning a <see cref="SuperListItemOld"/>.
-        /// </param>
+        /// <param name="rootProperty">The root property represented by this list.</param>
+        /// <param name="fieldInfo">Reflection metadata for the serialized field.</param>
+        /// <param name="realProperty">Optional array property to display instead of the root property.</param>
         public SuperListSerial(SerializedProperty rootProperty, FieldInfo fieldInfo, SerializedProperty realProperty = null) : base("SerializedList")
         {
             BindHeader(rootProperty);
@@ -37,6 +34,8 @@ namespace SLS.ListUtilities.Editor
             Populate();
             EstablishGetButton();
         }
+
+        protected SuperListSerial(string title) : base(title) { }
 
         /// <summary>
         /// Builds the visual structure of the list (header and collection container). Also binds the header to the provided Root Property.
@@ -53,13 +52,14 @@ namespace SLS.ListUtilities.Editor
         }
 
         /// <summary>
-        /// Basic Binding functionality. Should be overridden by a new signature if necessary to process any data sources passed in in the derived constructor. <br/>
-        /// Derivation Guide: Establish necessary Data sources, then call header.Bind, then FinishBind().
+        /// Binds the array property displayed by this list. Override to configure additional serialized data.
         /// </summary>
         /// <param name="listProperty">SerializedProperty representing the array this list will display.</param>
+        /// <param name="fieldInfo">Reflection metadata for the serialized field.</param>
         public virtual void Serialize(SerializedProperty listProperty, FieldInfo fieldInfo)
         {
-            if (!property.isArray) throw new InvalidDataException("The Property ultimately focused on by a SuperList needs to be... A LIST");
+            if (listProperty == null || !listProperty.isArray)
+                throw new InvalidDataException("The Property ultimately focused on by a SuperList needs to be... A LIST");
             property = listProperty;
             this.fieldInfo = fieldInfo;
             AssertProperties(property);

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -367,8 +368,8 @@ public class PolymorphEditors
         protected FieldInfo fieldInfo;
         public Type baseType;
 
-        public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) 
-            : base(rootProperty)
+        public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true)
+            : base("Polymorph List")
         {
             this.fieldInfo = fieldInfo;
 
@@ -378,50 +379,56 @@ public class PolymorphEditors
 
             ShowTypeChooser = () => { ShowChooseTypeMenu(baseType, false, TypeChosen); };
 
-            BuildDesign();
             if (BindImmediately) BindProperty(rootProperty);
         }
 
-        new public void BindProperty(SerializedProperty input)
+        public void BindProperty(SerializedProperty input)
         {
             rootProperty = input;
-            property = input.FindPropertyRelative("items");
-            AssertProperties(rootProperty, property);
-            header.Bind(input);
-            FinishBind();
+            BindHeader(input);
+            Serialize(input.FindPropertyRelative("items"), fieldInfo);
+            Populate();
+            EstablishGetButton();
         }
 
-        public override Type ItemType { get; set; } = typeof(ItemDrawer);
+        public override SuperList.ListItem ItemFactory() => new ItemDrawer();
 
         public override bool allowCounterEdit => false;
-        public override bool Expanded
-        {
-            get => rootProperty.isExpanded;
-            set
-            {
-                rootProperty.isExpanded = value;
-                header.UpdateExpanded(value);
-            }
-        }
 
-        protected override void AddButtonPressed() => ShowTypeChooser();
+        public override void AddCommand() => ShowTypeChooser?.Invoke();
 
 
         public Action ShowTypeChooser;
 
         public virtual void TypeChosen(Type chosen)
         {
-            CreatePropertySlot(out int newID);
-            SetOrCreateItemValue(newID, Activator.CreateInstance(chosen));
-            CreateItemElement(newID);
+            if (chosen == null) return;
+            int newID = Selection.NewItemID;
+            ValueFactory(newID);
+            property.GetArrayElementAtIndex(newID).managedReferenceValue = Activator.CreateInstance(chosen);
+            property.serializedObject.ApplyModifiedProperties();
+            AddItem(ItemFactory(), newID);
+            items[newID].Build();
             Selection.Select(newID);
         }
 
-        public class ItemDrawer : SuperListItemOld
+        public class ItemDrawer : SuperListSerial.ListItem
         {
-            public ItemDrawer(ListDrawer parentList, int Index) : base(parentList, Index) { }
             public new ListDrawer parent => (ListDrawer)base.parent;
-            public override VisualElement Content()
+
+            public override void Update() => Rebuild();
+
+            void Rebuild()
+            {
+                content?.Unbind();
+                content?.RemoveFromHierarchy();
+                Builder();
+                hierarchy.Add(content);
+                content.style.flexGrow = 1f;
+                content.style.minHeight = 14;
+            }
+
+            protected override VisualElement BuildContent()
             {
                 HeaderDrawer result = new(property);
                 result.ChangeButton.SetEnabled(false);
@@ -432,56 +439,48 @@ public class PolymorphEditors
             }
             protected override void PostContent()
             {
-                Label = (content as HeaderDrawer).Label;
                 ContextMenuTarget = (content as HeaderDrawer).FoldoutToggle;
+                base.PostContent();
             }
         }
 
     }
     public class DictionaryDrawer : SuperListSerial
     {
-        private readonly FieldInfo fieldInfo;
-        private readonly Type targetBaseType;
+        private Type targetBaseType;
         public ILookupTable LookupTable { get; private set; }
         public SerializedProperty KeysProperty { get; private set; }
         public SerializedProperty HashesProperty { get; private set; }
-        public SerializedProperty ValuesProperty { get; private set; }
 
-        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true) : base(rootProperty)
+        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base("Polymorph Dictionary")
         {
-            this.fieldInfo = fieldInfo;
-
-            Type genType = fieldInfo.FieldType.FindGenericAncestor()
-                ?? throw new Exception("This List is somehow not scoped. WTF did you do?");
-            targetBaseType = genType.GenericTypeArguments[0];
-
-            try
-            {
-                LookupTable = fieldInfo?.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
-            }
-            catch { LookupTable = null; }
-
-            BuildDesign();
-            enterDataMenu = new EnterPolyDataMenu(TypeChosen, targetBaseType).AddTo(collectionBackground);
-
-            if (BindImmediately) BindProperty(rootProperty);
+            Serialize(rootProperty, fieldInfo);
+            enterDataMenu = new EnterPolyDataMenu(TypeChosen, targetBaseType);
+            this.hierarchy.Add(enterDataMenu);
+            collectionBackground.BringToFront();
         }
 
-        new public void BindProperty(SerializedProperty input)
+        public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
         {
-            property = input;
-            KeysProperty = property.FindPropertyRelative("serializedKeys");
-            HashesProperty = property.FindPropertyRelative("serializedHashes");
-            ValuesProperty = property.FindPropertyRelative("serializedValues");
-            AssertProperties(KeysProperty, HashesProperty, ValuesProperty);
-            header.Bind(input);
-            FinishBind();
+            //Type setup.
+            LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
+            targetBaseType = fieldInfo.FieldType.GetGenericArguments(typeof(Polymorph.Dictionary<>))[0];
+
+            this.rootProperty = rootProperty;
+            KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
+            HashesProperty = rootProperty.FindBackingFieldRelative("serializedHashes");
+            property = rootProperty.FindBackingFieldRelative("serializedValues");
+            AssertProperties(rootProperty, KeysProperty, HashesProperty, property);
+            header.Foldout.BindProperty(rootProperty);
+            UpdateDupes();
         }
 
-        public override Type ItemType { get; set; } = typeof(ItemDrawer);
-        public override int CurrentSize => ValuesProperty != null ? ValuesProperty.arraySize : 0;
-
+        public override SuperList.ListItem ItemFactory() => new ItemDrawer();
         public override bool allowCounterEdit => false;
+        public override bool allowDuplicate => false;
+        public override bool allowGetButton => false;
+        public override int Count => property != null ? property.arraySize : 0;
+        public SerializedProperty rootProperty { get; protected set; }
 
 
         EnterPolyDataMenu enterDataMenu;
@@ -523,25 +522,17 @@ public class PolymorphEditors
             }
         }
 
-        protected override void AddButtonPressed()
+        public override void AddCommand()
         {
-            // Show type chooser so caller can pick the concrete Polymorph type to create
             enterDataMenu.Show();
             collectionBackground.style.display = DisplayStyle.Flex;
-        }
-        public override void CreatePropertySlot(out int newID)
-        {
-            if (ValuesProperty == null || HashesProperty == null || KeysProperty == null) throw new ArgumentNullException();
-            newID = Selection.NewItemID;
-            ValuesProperty.InsertArrayElementAtIndex(newID);
-            KeysProperty.InsertArrayElementAtIndex(newID);
-            HashesProperty.InsertArrayElementAtIndex(newID);
         }
 
         public virtual void TypeChosen(string newName, Type chosen)
         {
             if (chosen == null) return;
-            CreatePropertySlot(out int newID);
+            int newID = Selection.NewItemID;
+            ValueFactory(newID);
 
             // ensure a stable name and corresponding hash key for the new slot
             SerializedProperty nameProp = KeysProperty.GetArrayElementAtIndex(newID);
@@ -550,54 +541,53 @@ public class PolymorphEditors
             SerializedProperty keyProp = HashesProperty.GetArrayElementAtIndex(newID);
             keyProp.intValue = newName.Hash();
 
-            SerializedProperty valProp = ValuesProperty.GetArrayElementAtIndex(newID);
-            try { valProp.managedReferenceValue = Activator.CreateInstance(chosen); } catch { valProp.managedReferenceValue = null; }
+            SerializedProperty valProp = property.GetArrayElementAtIndex(newID);
+            valProp.managedReferenceValue = Activator.CreateInstance(chosen);
 
             property.serializedObject.ApplyModifiedProperties();
 
-            CreateItemElement(newID);
+            AddItem(ItemFactory(), newID);
+            items[newID].Build();
             Selection.Select(newID);
         }
 
+        public void UpdateDupes(bool applyToItems = false)
+        {
+            isDuplicate = LookupTable.Duplicates();
+            if (applyToItems)
+                for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
+                    items[i].UpdateBackground();
+        }
+        public List<bool> isDuplicate { get; protected set; }
 
-
-        public override void Populate()
+        public override SuperList Populate()
         {
             base.Populate();
             CallUpdateColors();
+            return this;
         }
 
-        public override void DeletePropertySlotAt(int index)
+        public override void ValueFactory(int index, int source = -1)
         {
-            int prevNamesCount = KeysProperty.arraySize;
-            int prevKeysCount = HashesProperty.arraySize;
-            int prevValuesCount = ValuesProperty.arraySize;
+            ValueFactoryOnProperty(property, index, source);
+            ValueFactoryOnProperty(KeysProperty, index, source);
+            ValueFactoryOnProperty(HashesProperty, index, source);
+            property.serializedObject.ApplyModifiedProperties();
+        }
 
-            KeysProperty.DeleteArrayElementAtIndex(index);
-            HashesProperty.DeleteArrayElementAtIndex(index);
-            ValuesProperty.DeleteArrayElementAtIndex(index);
+        public override void ValueFurnace(int index)
+        {
+            ValueFurnaceOnProperty(property, index);
+            ValueFurnaceOnProperty(KeysProperty, index);
+            ValueFurnaceOnProperty(HashesProperty, index);
+            property.serializedObject.ApplyModifiedProperties();
+        }
 
-            // Handle the Unity quirk where deleting an object reference leaves a null element
-            if (prevNamesCount == KeysProperty.arraySize)
-            {
-                SerializedProperty maybeElem = KeysProperty.GetArrayElementAtIndex(index);
-                if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                    KeysProperty.DeleteArrayElementAtIndex(index);
-            }
-            if (prevKeysCount == HashesProperty.arraySize)
-            {
-                SerializedProperty maybeElem = HashesProperty.GetArrayElementAtIndex(index);
-                if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                    HashesProperty.DeleteArrayElementAtIndex(index);
-            }
-            if (prevValuesCount == ValuesProperty.arraySize)
-            {
-                SerializedProperty maybeElem = ValuesProperty.GetArrayElementAtIndex(index);
-                if (maybeElem != null && maybeElem.propertyType == SerializedPropertyType.ObjectReference && maybeElem.objectReferenceValue == null)
-                    ValuesProperty.DeleteArrayElementAtIndex(index);
-            }
-
-            header.UpdateExpanded(false);
+        public override void ValueReorder(int index, int destination)
+        {
+            ValueReorderOnProperty(property, index, destination);
+            ValueReorderOnProperty(KeysProperty, index, destination);
+            ValueReorderOnProperty(HashesProperty, index, destination);
             property.serializedObject.ApplyModifiedProperties();
         }
 
@@ -629,18 +619,29 @@ public class PolymorphEditors
             }
         }
 
-        public class ItemDrawer : SuperListItemOld
+        public class ItemDrawer : SuperListSerial.ListItem
         {
-            public ItemDrawer(DictionaryDrawer parentList, int Index) : base(parentList, Index) { }
             public new DictionaryDrawer parent => (DictionaryDrawer)base.parent;
 
-            protected override void BindProperty()
+            public override void Update() => Rebuild();
+
+            void Rebuild()
             {
-                this.KeyProp = parent.KeysProperty.GetArrayElementAtIndex(Index);
-                this.HashProp = parent.HashesProperty.GetArrayElementAtIndex(Index);
-                this.ValueProp = parent.ValuesProperty.GetArrayElementAtIndex(Index);
+                content?.Unbind();
+                content?.RemoveFromHierarchy();
+                Builder();
+                hierarchy.Add(content);
+                content.style.flexGrow = 1f;
+                content.style.minHeight = 14;
+            }
+
+            protected override void Serialize(bool reserialize = false)
+            {
+                property = propertyGetter;
+                KeyProp = parent.KeysProperty.GetArrayElementAtIndex(Index);
+                HashProp = parent.HashesProperty.GetArrayElementAtIndex(Index);
+                ValueProp = property;
                 AssertProperties(KeyProp, HashProp, ValueProp);
-                FinishBind();
             }
 
             public SerializedProperty KeyProp { get; protected set; }
@@ -649,7 +650,7 @@ public class PolymorphEditors
             public SerializedProperty ValueProp { get; protected set; }
             public HeaderDrawer ValueHeader { get; protected set; }
 
-            public override VisualElement Content()
+            protected override VisualElement BuildContent()
             {
                 UpdateBackground();
 
@@ -726,7 +727,8 @@ public class PolymorphEditors
 
             protected override void PostContent()
             {
-
+                ContextMenuTarget = KeyField;
+                base.PostContent();
             }
 
             protected override void ContextMenu(ContextualMenuPopulateEvent evt)
@@ -813,7 +815,7 @@ public class PolymorphEditors
 
             List<Type> types = GetSubtypes(list.baseType).ToList();
 
-            for (int i = 0; i < list.CurrentSize; i++)
+            for (int i = 0; i < list.Count; i++)
             {
                 SerializedProperty elem = list.property.GetArrayElementAtIndex(i);
                 if (elem != null && elem.managedReferenceValue != null) types.Remove(elem.managedReferenceValue.GetType());
@@ -839,7 +841,7 @@ public class PolymorphEditors
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             // Make a concrete generic drawer type for the dictionary value type
-            var display = new DictionaryDrawer(property, fieldInfo, true) as VisualElement;
+            var display = new DictionaryDrawer(property, fieldInfo) as VisualElement;
             return display;
         }
 

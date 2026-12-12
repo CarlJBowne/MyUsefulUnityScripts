@@ -10,9 +10,7 @@ using System.Diagnostics;
 
 public class Test : MonoBehaviour, ITestable
 {
-    public HashedListS<GameObject> gos;
-
-    //private void Reset() => this.ResetComponents();
+    public Polymorph.Dictionary<PolymorphTest> polys;
 }
 
 
@@ -29,7 +27,7 @@ public class Yeet
     }
 }
 
-/*
+
 [System.Serializable]
 public abstract class PolymorphTest : Polymorph
 {
@@ -50,4 +48,4 @@ public abstract class PolymorphTest : Polymorph
     {
         public char C = 'a';
     }
-}*/
+}

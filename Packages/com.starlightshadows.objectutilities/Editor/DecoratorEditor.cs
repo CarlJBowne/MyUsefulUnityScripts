@@ -744,30 +744,32 @@ namespace SLS.ObjectUtilities.Editor
             Type interfaceType = IInterfaceObject.FindInterfaceObjectType(fieldInfo.FieldType, 0);
             Type unityType = IInterfaceObject.FindInterfaceObjectType(fieldInfo.FieldType, 1);
 
-            return new SuperList(property, unityType, interfaceType, property.serializedObject.targetObjects);
+            return new SuperList(property, fieldInfo, unityType, interfaceType, property.serializedObject.targetObjects);
         }
 
 
 
         public class SuperList : SLS.ListUtilities.Editor.SuperListSerial
         {
-            public SuperList(SerializedProperty rootProperty, Type unityType, Type interfaceType, UnityEngine.Object[] targets) : base(rootProperty)
+            public SuperList(SerializedProperty rootProperty, FieldInfo fieldInfo, Type unityType, Type interfaceType, UnityEngine.Object[] targets) : base("Interfaces")
             {
-                BuildDesign();
                 this.rootProperty = rootProperty;
                 this.unityType = unityType;
                 this.interfaceType = interfaceType;
                 this.targets = targets;
-                Serialize(rootProperty.FindPropertyRelative("serial"), rootProperty.displayName);
+                BindHeader(rootProperty);
+                Serialize(rootProperty.FindPropertyRelative("serial"), fieldInfo);
+                Populate();
+                EstablishGetButton();
                 header.RegisterCallback<DragUpdatedEvent>(OnDragUpdated);
                 header.RegisterCallback<DragPerformEvent>(OnDragPerform);
             }
 
-            public override Type ItemType { get; set; } = typeof(SuperListItem);
+            public override SLS.ListUtilities.Editor.SuperList.ListItem ItemFactory() => new SuperListItem();
 
-            protected override void AddButtonPressed()
+            public override void AddCommand()
             {
-                base.AddButtonPressed();
+                base.AddCommand();
                 ((SuperListItem)items[items.Count - 1]).OpenPicker(worldBound);
             }
 
@@ -810,7 +812,7 @@ namespace SLS.ObjectUtilities.Editor
 
                 property.serializedObject.Update();
                 Populate();
-                header.UpdateCounter(true);
+                header.UpdateCounter();
                 evt.StopPropagation();
             }
 
@@ -839,7 +841,7 @@ namespace SLS.ObjectUtilities.Editor
                 property.serializedObject.ApplyModifiedProperties();
 
                 Populate();
-                header.UpdateCounter(false);
+                header.UpdateCounter();
             }
             /// <summary>
             /// Clears the underlying serialized array and removes all visuals from the UI.
@@ -855,7 +857,7 @@ namespace SLS.ObjectUtilities.Editor
                 property.serializedObject.ApplyModifiedProperties();
 
                 Populate();
-                header.UpdateCounter(false);
+                header.UpdateCounter();
             }
 
             SerializedProperty rootProperty;
@@ -864,14 +866,23 @@ namespace SLS.ObjectUtilities.Editor
             public UnityEngine.Object[] targets { get; private set; }
 
         }
-        public class SuperListItem : SLS.ListUtilities.Editor.SuperListItemOld
+        public class SuperListItem : SLS.ListUtilities.Editor.SuperListSerial.ListItem
         {
-            public SuperListItem(SuperList parentList, int Index) : base(parentList, Index) { }
             public new SuperList parent => (SuperList)base.parent;
 
             InterfaceObjectField objectField;
 
-            public override VisualElement Content()
+            protected override void Serialize(bool reserialize = false)
+            {
+                property = propertyGetter;
+                if (!reserialize) return;
+                objectField?.Unbind();
+                objectField?.BindProperty(property);
+            }
+
+            public override void Update() => Serialize(true);
+
+            protected override VisualElement BuildContent()
             {
                 objectField = new(Index.ToString(), parent.unityType, parent.interfaceType)
                 {
