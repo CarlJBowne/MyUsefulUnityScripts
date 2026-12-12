@@ -136,6 +136,29 @@ public class PolymorphEditors
         return null;
     }
 
+    private static Type GetDeclaredFieldType(FieldInfo fieldInfo, SerializedProperty property)
+    {
+        Type fieldType = fieldInfo?.FieldType;
+        while (fieldType != null)
+        {
+            if (typeof(Polymorph).IsAssignableFrom(fieldType)) return fieldType;
+            if (fieldType.IsArray)
+            {
+                fieldType = fieldType.GetElementType();
+                continue;
+            }
+            if (fieldType.IsGenericType)
+            {
+                Type polymorphType = fieldType.GetGenericArguments()
+                    .FirstOrDefault(type => typeof(Polymorph).IsAssignableFrom(type));
+                if (polymorphType != null) return polymorphType;
+            }
+            fieldType = fieldType.BaseType;
+        }
+
+        return GetDeclaredFieldType(property);
+    }
+
 
     #endregion
 
@@ -143,44 +166,65 @@ public class PolymorphEditors
 
     public class HeaderDrawer : Foldout
     {
-        public HeaderDrawer(SerializedProperty property, Action onSetCallback = null)
+        public HeaderDrawer(SerializedProperty property, Type declaredType = null, Action onSetCallback = null, bool allowTypeChange = true)
         {
             this.property = property;
             bindingPath = property.propertyPath;
-            BaseType = GetDeclaredFieldType(property) ?? typeof(Polymorph);
+            BaseType = declaredType ?? GetDeclaredFieldType(null, property) ?? typeof(Polymorph);
             CurrentType = this.property?.managedReferenceValue?.GetType();
             name = $"HeaderDrawer-{BaseType.Name}-{this.property.name}";
             OnSetCallback = onSetCallback;
 
-
-            ChangeButton ??= new Button(ChangeButtonClicked)
+            ChangeButton = new Button(ChangeButtonClicked)
             {
                 name = "Type Chooser",
-                text = "*",
+                text = CurrentType?.Name ?? "",
                 style =
                 {
                     alignSelf = Align.FlexEnd,
                     unityTextAlign = TextAnchor.MiddleCenter,
-                    position = Position.Relative,
-                    right = 0,
-                    top = 0,
-                    width = 20,
-                    height = 16,
-                    fontSize = 18,
+                    marginLeft = StyleKeyword.Auto,
                     marginRight = 0,
                     marginBottom = 0,
                     paddingLeft = 6,
                     paddingRight = 6,
-                    paddingTop = 5,
+                    minWidth = Length.Percent(20f),
+                    height = 16,
+                    flexShrink = 0,
                 }
             };
+            ChangeButton.SetEnabled(allowTypeChange);
             void ChangeButtonClicked() => ShowChooseTypeMenu(BaseType, CurrentType != null, UpdateType);
 
-            Foldout.text = CorrectLabel;
+            Foldout.text = property.displayName;
             Foldout.bindingPath = property.propertyPath;
             Foldout.BindProperty(property);
             Foldout.style.flexGrow = 1f;
 
+            FoldoutToggle = Foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
+            Label = FoldoutToggle?.Q<Label>(null, "unity-label");
+            Arrow = FoldoutToggle?.Q<VisualElement>(null, "unity-foldout__checkmark");
+            ContentContainer = Foldout.Q<VisualElement>(null, Foldout.contentUssClassName);
+
+            if (Label != null)
+            {
+                Label.text = property.displayName;
+                Label.style.flexGrow = 1;
+                Label.style.unityTextAlign = TextAnchor.MiddleLeft;
+                Label.RegisterCallback<PointerUpEvent>(evt =>
+                {
+                    if (evt.button != 1 || Foldout.panel == null) return;
+                    using PointerUpEvent labelEvent = PointerUpEvent.GetPooled(evt);
+                    labelEvent.target = Foldout;
+                    Foldout.panel.visualTree.SendEvent(labelEvent);
+                });
+            }
+            if (FoldoutToggle != null)
+            {
+                FoldoutToggle.style.flexDirection = FlexDirection.Row;
+                FoldoutToggle.Add(ChangeButton);
+            }
+            if (ContentContainer != null) ContentContainer.style.marginLeft = 10;
 
             this.DelayedBuild(Update);
         }
@@ -190,43 +234,9 @@ public class PolymorphEditors
         public Foldout Foldout => this;
         public Toggle FoldoutToggle { get; protected set; }
         public VisualElement Arrow { get; protected set; }
-        public Label Label
-        { get; protected set; }
+        public Label Label { get; protected set; }
         public VisualElement ContentContainer { get; protected set; }
         public Button ChangeButton { get; protected set; }
-
-        void BuildElements()
-        {
-            if (Foldout == null) return;
-            if (FoldoutToggle != null && Label != null && ChangeButton != null && ContentContainer != null) return;
-
-            FoldoutToggle ??= Foldout.Q<Toggle>(null, Foldout.toggleUssClassName);
-
-            Label ??= FoldoutToggle.Q<Label>(null, "unity-label").AddTo(null, l =>
-            {
-                l.name = "HeaderDrawer--CustomLabel";
-                l.text = CorrectLabel;
-                l.style.flexGrow = 1;
-                l.style.unityTextAlign = TextAnchor.MiddleLeft;
-                l.RegisterCallback<PointerUpEvent>(evt =>
-                {
-                    // is it a right click?
-                    if (evt.button == 1)
-                    {
-                        // copy the event and send it to the hidden label
-                        using PointerUpEvent labelEvent = PointerUpEvent.GetPooled(evt);
-                        labelEvent.target = Foldout;
-                        Foldout.panel.visualTree.SendEvent(labelEvent);
-                    }
-                });
-                Arrow = FoldoutToggle.Q(null, "unity-foldout__checkmark");
-                l.Add(ChangeButton);
-            });
-
-            ContentContainer ??= Foldout.Q(null, Foldout.contentUssClassName);
-            ContentContainer.style.marginLeft = 10;
-        }
-
 
         #endregion
 
@@ -239,25 +249,31 @@ public class PolymorphEditors
         public Action<Type> OnTypeChanged;
         public bool drawnSuccessfully { get; private set; } = false;
         Action OnSetCallback;
-        string CorrectLabel => CurrentType != null ? $"{property.displayName} ({CurrentType.Name})" : property.displayName;
-
         void Update()
         {
-            BuildElements();
+            Type actualType = property?.managedReferenceValue?.GetType();
+            if (CurrentType != actualType) bodyInvalid = true;
+            CurrentType = actualType;
+            if (ChangeButton != null) ChangeButton.text = CurrentType?.Name ?? "";
 
-            Arrow.style.visibility = property.managedReferenceValue != null ? Visibility.Visible : Visibility.Hidden;
-            Arrow.SetEnabled(property.managedReferenceValue != null);
-            if (property.managedReferenceValue == null) expanded = false;
+            if (Arrow != null)
+            {
+                Arrow.style.visibility = CurrentType != null ? Visibility.Visible : Visibility.Hidden;
+                Arrow.SetEnabled(CurrentType != null);
+            }
+            if (CurrentType == null) expanded = false;
 
             if (ContentContainer == null) return;
-            if (property.managedReferenceValue is not null and Polymorph O && bodyInvalid)
+            if (property.managedReferenceValue is Polymorph polymorph && bodyInvalid)
             {
                 ContentContainer.Clear();
-                O.OverrideBody(ContentContainer, property);
+                polymorph.OverrideBody(ContentContainer, property);
+                bodyInvalid = false;
             }
-            else
+            else if (property.managedReferenceValue == null)
             {
-                if (property.managedReferenceValue is null) ContentContainer.Clear();
+                ContentContainer.Clear();
+                bodyInvalid = false;
             }
         }
 
@@ -271,7 +287,7 @@ public class PolymorphEditors
             CurrentType = t;
             SetValueWithoutNotify(t != null ? Activator.CreateInstance(t) as Polymorph : null);
 
-            FoldoutToggle.value = t != null;
+            if (FoldoutToggle != null) FoldoutToggle.value = t != null;
 
             property.serializedObject.ApplyModifiedProperties();
 
@@ -390,6 +406,16 @@ public class PolymorphEditors
             EstablishGetButton();
         }
 
+        public override void ValueReorder(int index, int destination)
+        {
+            int first = Math.Min(index, destination);
+            int last = Math.Min(Math.Max(index, destination), items.Count - 1);
+            for (int i = first; i <= last; i++) items[i].content?.Unbind();
+
+            base.ValueReorder(index, destination);
+            property.serializedObject.Update();
+        }
+
         public override SuperList.ListItem ItemFactory() => new ItemDrawer();
 
         public override bool allowCounterEdit => false;
@@ -429,9 +455,7 @@ public class PolymorphEditors
 
             protected override VisualElement BuildContent()
             {
-                HeaderDrawer result = new(property);
-                result.ChangeButton.SetEnabled(false);
-                result.ChangeButton.style.display = DisplayStyle.None;
+                HeaderDrawer result = new(property, parent.baseType, allowTypeChange: false);
                 result.style.marginLeft = 14;
                 result.style.marginRight = 3;
                 return result;
@@ -568,10 +592,15 @@ public class PolymorphEditors
 
         public override void ValueReorder(int index, int destination)
         {
+            int first = Math.Min(index, destination);
+            int last = Math.Min(Math.Max(index, destination), items.Count - 1);
+            for (int i = first; i <= last; i++) items[i].content?.Unbind();
+
             ValueReorderOnProperty(property, index, destination);
             ValueReorderOnProperty(KeysProperty, index, destination);
             ValueReorderOnProperty(HashesProperty, index, destination);
             property.serializedObject.ApplyModifiedProperties();
+            property.serializedObject.Update();
         }
 
         protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
@@ -646,7 +675,7 @@ public class PolymorphEditors
                     }
                 };
 
-                ValueHeader = new HeaderDrawer(ValueProp)
+                ValueHeader = new HeaderDrawer(ValueProp, parent.targetBaseType, allowTypeChange: false)
                 {
                     style =
                     {
@@ -657,13 +686,10 @@ public class PolymorphEditors
                     }
                 }.AddTo(content).DelayedBuild(() =>
                 {
-                    ValueHeader.ChangeButton.parent.Remove(ValueHeader.ChangeButton);
-
                     // Name field (visible)
                     KeyField?.Unbind();
                     KeyField = new TextField().AddTo(ValueHeader.Label.parent, k =>
                     {
-                        ValueHeader.Label.text = ValueHeader.Label.text.Split(' ')[2];
                         k.style.flexBasis = Length.Percent(50);
                         k.label = "";
                         k.style.height = EditorGUIUtility.singleLineHeight - 2;
@@ -674,7 +700,7 @@ public class PolymorphEditors
                         ValueHeader.Label.style.marginLeft = 4;
                         ValueHeader.Label.style.flexGrow = 0;
                         ValueHeader.Label.ShrinkToTextWidth();
-
+                        ValueHeader.ChangeButton.BringToFront();
 
                         k.SetValueWithoutNotify(KeyProp.stringValue);
 
@@ -752,7 +778,7 @@ public class PolymorphEditors
     public class DirectDrawer : PropertyDrawer
     {
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
-            => new HeaderDrawer(property);
+            => new HeaderDrawer(property, GetDeclaredFieldType(fieldInfo, property));
     }
 
     [CustomPropertyDrawer(typeof(Single<>), true)]
@@ -762,7 +788,7 @@ public class PolymorphEditors
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             this.property = property;
-            return new HeaderDrawer(property.FindPropertyRelative("value"), OnSet);
+            return new HeaderDrawer(property.FindPropertyRelative("value"), GetDeclaredFieldType(fieldInfo, property), OnSet);
         }
 
         void OnSet()

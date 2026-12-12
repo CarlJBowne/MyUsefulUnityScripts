@@ -283,6 +283,7 @@ public abstract partial class Polymorph
         }
     }
 
+    [System.Serializable]
     public class Single<T> where T : Polymorph
     {
         [SerializeField, SerializeReference]

@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 1009795744482535654}
   - component: {fileID: 5319753605353953297}
   - component: {fileID: 7001101384212362498}
+  - component: {fileID: 7113960556584050527}
   m_Layer: 0
   m_Name: GameObject
   m_TagString: Untagged
@@ -194,3 +195,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f9c17c1bfad481d43bac457caa0ccb1e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BasicMovementTester
+--- !u!114 &7113960556584050527
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2654313631129108730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 249b7e0ce359da9458721074d0d3420e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Test
+  polys:
+    rid: 5978800358760120402
+  references:
+    version: 2
+    RefIds:
+    - rid: 5978800358760120402
+      type: {class: PolymorphTest/Int, ns: , asm: Assembly-CSharp}
+      data:
+        str: 1111
+        I: 1
