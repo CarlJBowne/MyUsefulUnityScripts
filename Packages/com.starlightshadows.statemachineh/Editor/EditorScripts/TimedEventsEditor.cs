@@ -10,7 +10,7 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
+using static SLS.ListUtilities.Editor.SerializedDictionaryPropDrawer;
 using static SLS.StateMachineUltimate.Timelines.TimedEvents;
 
 namespace SLS.StateMachineUltimate.Timelines.Editor

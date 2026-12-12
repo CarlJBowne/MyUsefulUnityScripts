@@ -9,7 +9,7 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
+using static SLS.ListUtilities.Editor.SerializedDictionaryPropDrawer;
 using static SLS.ObjectUtilities.Editor.ComponentDecoratorEditor;
 
 namespace SLS.ObjectUtilities.Editor

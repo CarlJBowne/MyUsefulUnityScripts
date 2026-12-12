@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Drawing.Drawing2D;
 using System.Reflection;
 using SLS.EditorUtilities;
 using SLS.ListUtilities;
@@ -10,121 +11,114 @@ using UnityEngine.UIElements;
 
 namespace SLS.ListUtilities.Editor
 {
-    [CustomPropertyDrawer(typeof(DictionaryS<,>), true)]
-    [CustomPropertyDrawer(typeof(DictionarySReference<,>), true)]
-    public class SerializedDictionaryDrawer : PropertyDrawer
+    public class SerializedDictionaryDrawer : SuperListSerial
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new ListDrawer(property, fieldInfo);
+        public SerializedDictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
-        public class ListDrawer : SuperListSerial
+        public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
         {
-            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
-            public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
-            {
+            //Type setup.
+            LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
+            Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(DictionaryS<,>));
+            ValueType = types[1];
+            KeyType = types[0];
 
-                //Type setup.
-                LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
-                Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(DictionaryS<,>));
-                ValueType = types[1];
-                KeyType = types[0];
-
-                this.rootProperty = rootProperty;
-                KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
-                property = rootProperty.FindBackingFieldRelative("serializedValues");
-                AssertProperties(rootProperty, KeysProperty, property);
-                header.Foldout.BindProperty(rootProperty);
-                UpdateDupes();
-            }
-
-            public override bool allowCounterEdit => false;
-            public override bool allowGetButton => false;
-            public override int Count => property.arraySize;
-
-            public ILookupTable LookupTable { get; protected set; }
-            public SerializedProperty rootProperty { get; protected set; }
-            public SerializedProperty KeysProperty { get; protected set; }
-            public Type ValueType { get; protected set; }
-            public Type KeyType { get; protected set; }
-            new public ItemDrawer this[int i] => items[i] as ItemDrawer;
-            public List<bool> isDuplicate { get; protected set; }
-
-            public override SuperList.ListItem ItemFactory() => new ItemDrawer();
-
-            public override void ValueFactory(int i, int source = -1)
-            {
-                ValueFactoryOnProperty(property, i, source);
-                ValueFactoryOnProperty(KeysProperty, i, source);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
-            public override void ValueFurnace(int i)
-            {
-                ValueFurnaceOnProperty(property, i);
-                ValueFurnaceOnProperty(KeysProperty, i);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
-            public override void ValueReorder(int index, int destination)
-            {
-                ValueReorderOnProperty(property, index, destination);
-                ValueReorderOnProperty(KeysProperty, index, destination);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
-
-            //If the system works as I expect, this should be unnecessary.
-            //protected override void AddButtonPressed() => NewItemInput.Show();
-            //InsertKeyPopup<TK> NewItemInput;
-            //public void PostItemNaming(object value)
-            //{
-            //    CreatePropertySlot(out int newID);
-            //
-            //    SerializedProperty keyProp = KeysProperty.GetArrayElementAtIndex(newID);
-            //    keyProp.SetGenericValue(value);
-            //
-            //    SerializedProperty valProp = property.GetArrayElementAtIndex(newID);
-            //    valProp.Reset();
-            //
-            //    rootProperty.serializedObject.ApplyModifiedProperties();
-            //
-            //    CreateItemElement(newID);
-            //    Selection.Select(newID);
-            //    NewItemInput.style.display = DisplayStyle.None;
-            //    header.UpdateCounter(true);
-            //    CallUpdateColors();
-            //}
-
-
-            protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
-            {
-                base.EstablishContextMenu(evt);
-                var list = evt.menu.MenuItems();
-                list.Insert(1, new DropdownMenuAction("Remove Duplicates", RemoveDuplicatesContextMenu, DropDownMenuStatus));
-            }
-
-            void RemoveDuplicatesContextMenu(DropdownMenuAction D)
-            {
-                LookupTable.RemoveDuplicates();
-                rootProperty.serializedObject.Update();
-                Populate();
-                TryForceRefreshPrefabMarkers();
-            }
-
-
-            public void UpdateDupes(bool applyToItems = false)
-            {
-                isDuplicate = LookupTable.Duplicates();
-                if (applyToItems)
-                    for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
-                        items[i].UpdateBackground();
-            }
-
-
+            this.rootProperty = rootProperty;
+            KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
+            property = rootProperty.FindBackingFieldRelative("serializedValues");
+            AssertProperties(rootProperty, KeysProperty, property);
+            header.Foldout.BindProperty(rootProperty);
+            UpdateDupes();
         }
-        public class ItemDrawer : SuperListSerial.ListItem
+
+        public override bool allowCounterEdit => false;
+        public override bool allowGetButton => false;
+        public override int Count => property.arraySize;
+
+        public ILookupTable LookupTable { get; protected set; }
+        public SerializedProperty rootProperty { get; protected set; }
+        public SerializedProperty KeysProperty { get; protected set; }
+        public Type ValueType { get; protected set; }
+        public Type KeyType { get; protected set; }
+        new public ListItem this[int i] => items[i] as ListItem;
+        public List<bool> isDuplicate { get; protected set; }
+
+        public override SuperList.ListItem ItemFactory() => new ListItem();
+
+        public override void ValueFactory(int i, int source = -1)
         {
-            public new ListDrawer parent => (ListDrawer)base.parent;
+            ValueFactoryOnProperty(property, i, source);
+            ValueFactoryOnProperty(KeysProperty, i, source);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+        public override void ValueFurnace(int i)
+        {
+            ValueFurnaceOnProperty(property, i);
+            ValueFurnaceOnProperty(KeysProperty, i);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+        public override void ValueReorder(int index, int destination)
+        {
+            ValueReorderOnProperty(property, index, destination);
+            ValueReorderOnProperty(KeysProperty, index, destination);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+
+        //If the system works as I expect, this should be unnecessary.
+        //protected override void AddButtonPressed() => NewItemInput.Show();
+        //InsertKeyPopup<TK> NewItemInput;
+        //public void PostItemNaming(object value)
+        //{
+        //    CreatePropertySlot(out int newID);
+        //
+        //    SerializedProperty keyProp = KeysProperty.GetArrayElementAtIndex(newID);
+        //    keyProp.SetGenericValue(value);
+        //
+        //    SerializedProperty valProp = property.GetArrayElementAtIndex(newID);
+        //    valProp.Reset();
+        //
+        //    rootProperty.serializedObject.ApplyModifiedProperties();
+        //
+        //    CreateItemElement(newID);
+        //    Selection.Select(newID);
+        //    NewItemInput.style.display = DisplayStyle.None;
+        //    header.UpdateCounter(true);
+        //    CallUpdateColors();
+        //}
+
+
+        protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            base.EstablishContextMenu(evt);
+            var list = evt.menu.MenuItems();
+            list.Insert(1, new DropdownMenuAction("Remove Duplicates", RemoveDuplicatesContextMenu, DropDownMenuStatus));
+        }
+
+        void RemoveDuplicatesContextMenu(DropdownMenuAction D)
+        {
+            LookupTable.RemoveDuplicates();
+            rootProperty.serializedObject.Update();
+            Populate();
+            TryForceRefreshPrefabMarkers();
+        }
+
+
+        public void UpdateDupes(bool applyToItems = false)
+        {
+            isDuplicate = LookupTable.Duplicates();
+            if (applyToItems)
+                for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
+                    items[i].UpdateBackground();
+        }
+
+
+        new public class ListItem : SuperListSerial.ListItem
+        {
+            public new SerializedDictionaryDrawer parent => (SerializedDictionaryDrawer)base.parent;
 
             public SerializedProperty KeyProp { get; protected set; }
             public VisualElement KeyField { get; protected set; }
@@ -357,67 +351,61 @@ namespace SLS.ListUtilities.Editor
         }
 
     }
-    [CustomPropertyDrawer(typeof(HashedListS<>), true)]
-    [CustomPropertyDrawer(typeof(HashedListSReference<>), true)]
-    public class HashedListDrawer : PropertyDrawer
+    public class HashedListDrawer : SerializedDictionaryDrawer
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new ListDrawer(property, fieldInfo);
+        public HashedListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
-        public class ListDrawer : SerializedDictionaryDrawer.ListDrawer
+        public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
         {
-            public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
+            //Type setup.
+            LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
+            Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(HashedListS<>));
+            ValueType = types[0];
+            KeyType = typeof(string);
 
-            public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
-            {
-                //Type setup.
-                LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
-                Type[] types = fieldInfo.FieldType.GetGenericArguments(typeof(HashedListS<>));
-                ValueType = types[0];
-                KeyType = typeof(string);
-
-                this.rootProperty = rootProperty;
-                KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
-                HashesProperty = rootProperty.FindBackingFieldRelative("serializedHashes");
-                property = rootProperty.FindBackingFieldRelative("serializedValues");
-                AssertProperties(rootProperty, KeysProperty, property);
-                header.Foldout.BindProperty(rootProperty);
-                UpdateDupes();
-            }
-
-            public SerializedProperty HashesProperty { get; private set; }
-
-            public static Type HashType { get; } = typeof(int);
-
-            public override SuperList.ListItem ItemFactory() => new ItemDrawer();
-
-            public override void ValueFactory(int i, int source = -1)
-            {
-                ValueFactoryOnProperty(property, i, source);
-                ValueFactoryOnProperty(KeysProperty, i, source);
-                ValueFactoryOnProperty(HashesProperty, i, source);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
-            public override void ValueFurnace(int i)
-            {
-                ValueFurnaceOnProperty(property, i);
-                ValueFurnaceOnProperty(KeysProperty, i);
-                ValueFurnaceOnProperty(HashesProperty, i);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
-            public override void ValueReorder(int index, int destination)
-            {
-                ValueReorderOnProperty(property, index, destination);
-                ValueReorderOnProperty(KeysProperty, index, destination);
-                ValueReorderOnProperty(HashesProperty, index, destination);
-                property.serializedObject.ApplyModifiedProperties();
-                UpdateDupes();
-            }
+            this.rootProperty = rootProperty;
+            KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
+            HashesProperty = rootProperty.FindBackingFieldRelative("serializedHashes");
+            property = rootProperty.FindBackingFieldRelative("serializedValues");
+            AssertProperties(rootProperty, KeysProperty, property);
+            header.Foldout.BindProperty(rootProperty);
+            UpdateDupes();
         }
-        public class ItemDrawer : SerializedDictionaryDrawer.ItemDrawer
+
+        public SerializedProperty HashesProperty { get; protected set; }
+
+        public static Type HashType { get; } = typeof(int);
+
+        public override SuperList.ListItem ItemFactory() => new SerializedDictionaryDrawer.ListItem();
+
+        public override void ValueFactory(int i, int source = -1)
         {
-            public new ListDrawer parent => (ListDrawer)base.parent;
+            ValueFactoryOnProperty(property, i, source);
+            ValueFactoryOnProperty(KeysProperty, i, source);
+            ValueFactoryOnProperty(HashesProperty, i, source);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+        public override void ValueFurnace(int i)
+        {
+            ValueFurnaceOnProperty(property, i);
+            ValueFurnaceOnProperty(KeysProperty, i);
+            ValueFurnaceOnProperty(HashesProperty, i);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+        public override void ValueReorder(int index, int destination)
+        {
+            ValueReorderOnProperty(property, index, destination);
+            ValueReorderOnProperty(KeysProperty, index, destination);
+            ValueReorderOnProperty(HashesProperty, index, destination);
+            property.serializedObject.ApplyModifiedProperties();
+            UpdateDupes();
+        }
+
+        new public class ListItem : SerializedDictionaryDrawer.ListItem
+        {
+            public new HashedListDrawer parent => (HashedListDrawer)base.parent;
 
             protected override void Serialize(bool reseralize = false)
             {
@@ -527,10 +515,27 @@ namespace SLS.ListUtilities.Editor
                 KeyField.tooltip = $"Hash: {HashProp.intValue}";
                 parent.UpdateDupes();
                 UpdateBackground();
-                for (int i = Index + 1; i < parent.visCount; i++) (parent[i] as ItemDrawer).UpdateBackground();
+                for (int i = Index + 1; i < parent.visCount; i++) (parent[i] as ListItem).UpdateBackground();
             }
 
         }
+    }
+
+    [CustomPropertyDrawer(typeof(DictionaryS<,>), true)]
+    [CustomPropertyDrawer(typeof(DictionarySReference<,>), true)]
+    public class SerializedDictionaryPropDrawer : PropertyDrawer
+    {
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new SerializedDictionaryDrawer(property, fieldInfo);
+
+
+    }
+    [CustomPropertyDrawer(typeof(HashedListS<>), true)]
+    [CustomPropertyDrawer(typeof(HashedListSReference<>), true)]
+    public class HashedListPropDrawer : PropertyDrawer
+    {
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new HashedListDrawer(property, fieldInfo);
+
+
 
 
     }

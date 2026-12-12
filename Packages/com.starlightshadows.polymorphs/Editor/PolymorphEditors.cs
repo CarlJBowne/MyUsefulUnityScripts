@@ -12,7 +12,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Polymorph;
-using static SLS.ListUtilities.Editor.SerializedDictionaryDrawer;
+using static SLS.ListUtilities.Editor.SerializedDictionaryPropDrawer;
 
 public class PolymorphEditors
 {
@@ -365,7 +365,6 @@ public class PolymorphEditors
     public class ListDrawer : SuperListSerial
     {
         protected SerializedProperty rootProperty;
-        protected FieldInfo fieldInfo;
         public Type baseType;
 
         public ListDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo, bool BindImmediately = true)
@@ -445,19 +444,14 @@ public class PolymorphEditors
         }
 
     }
-    public class DictionaryDrawer : SuperListSerial
+    public class DictionaryDrawer : HashedListDrawer
     {
         private Type targetBaseType;
-        public ILookupTable LookupTable { get; private set; }
-        public SerializedProperty KeysProperty { get; private set; }
-        public SerializedProperty HashesProperty { get; private set; }
 
-        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base("Polymorph Dictionary")
+        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo)
         {
-            Serialize(rootProperty, fieldInfo);
-            enterDataMenu = new EnterPolyDataMenu(TypeChosen, targetBaseType);
-            this.hierarchy.Add(enterDataMenu);
-            collectionBackground.BringToFront();
+            header.AddButton.clicked -= AddCommand;
+            header.AddButton.clicked += AddButtonPressed;
         }
 
         public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
@@ -480,7 +474,6 @@ public class PolymorphEditors
         public override bool allowDuplicate => false;
         public override bool allowGetButton => false;
         public override int Count => property != null ? property.arraySize : 0;
-        public SerializedProperty rootProperty { get; protected set; }
 
 
         EnterPolyDataMenu enterDataMenu;
@@ -522,13 +515,12 @@ public class PolymorphEditors
             }
         }
 
-        public override void AddCommand()
+        public virtual void AddButtonPressed()
         {
-            enterDataMenu.Show();
-            collectionBackground.style.display = DisplayStyle.Flex;
+            PolymorphEditors.ShowChooseTypeMenu(targetBaseType, false, TypeChosen);
         }
 
-        public virtual void TypeChosen(string newName, Type chosen)
+        public virtual void TypeChosen(Type chosen)
         {
             if (chosen == null) return;
             int newID = Selection.NewItemID;
@@ -536,10 +528,10 @@ public class PolymorphEditors
 
             // ensure a stable name and corresponding hash key for the new slot
             SerializedProperty nameProp = KeysProperty.GetArrayElementAtIndex(newID);
-            nameProp.stringValue = newName;
+            nameProp.stringValue = $"New {chosen.Name}";
 
             SerializedProperty keyProp = HashesProperty.GetArrayElementAtIndex(newID);
-            keyProp.intValue = newName.Hash();
+            keyProp.intValue = $"New {chosen.Name}".Hash();
 
             SerializedProperty valProp = property.GetArrayElementAtIndex(newID);
             valProp.managedReferenceValue = Activator.CreateInstance(chosen);
@@ -550,15 +542,6 @@ public class PolymorphEditors
             items[newID].Build();
             Selection.Select(newID);
         }
-
-        public void UpdateDupes(bool applyToItems = false)
-        {
-            isDuplicate = LookupTable.Duplicates();
-            if (applyToItems)
-                for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
-                    items[i].UpdateBackground();
-        }
-        public List<bool> isDuplicate { get; protected set; }
 
         public override SuperList Populate()
         {

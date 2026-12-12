@@ -42,12 +42,4 @@ public abstract partial class Polymorph
         }
     }
 #endif
-
-    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-    public sealed class ValidTypesAttribute : Attribute
-    {
-        public Type[] Types { get; }
-
-        public ValidTypesAttribute(params Type[] types) => Types = types;
-    }
 }

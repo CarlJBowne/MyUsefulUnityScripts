@@ -14,7 +14,7 @@ namespace SLS.ListUtilities
     public class BaseList<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable
     {
         [field: SerializeField]
-        protected virtual List<T> serializedValues { get; } = new();
+        protected virtual List<T> serializedValues { get; set; } = new();
 
 
         public virtual T this[int i]

@@ -14,14 +14,12 @@ namespace SLS.ListUtilities
     /// <typeparam name="TK"></typeparam>
     /// <typeparam name="TV"></typeparam>
     [Serializable]
-    public class DictionaryS<TK, TV> : ILookupTable,
-        IDictionary, IDictionary<TK, TV>, IEnumerable<KeyValuePair<TK, TV>>,
+    public class DictionaryS<TK, TV> : BaseList<TV>, 
+        ILookupTable, IDictionary, IDictionary<TK, TV>, IEnumerable<KeyValuePair<TK, TV>>,
         IReadOnlyList<TV>, IReadOnlyCollection<TV>
     {
         [field: SerializeField]
         protected virtual List<TK> serializedKeys { get; set; } = new();
-        [field: SerializeField]
-        protected virtual List<TV> serializedValues { get; set; } = new();
 
         public void Clone(DictionaryS<TK, TV> source, DictionaryCloneOp op = DictionaryCloneOp.Transfer)
         {
@@ -73,9 +71,6 @@ namespace SLS.ListUtilities
             }
         }
 
-        public virtual int Count => serializedValues.Count;
-        public virtual bool IsReadOnly { get; protected set; }
-
         public virtual void Add(TK key, TV value)
         {
             if (IsReadOnly) return;
@@ -91,18 +86,19 @@ namespace SLS.ListUtilities
             if (IsReadOnly || !serializedKeys.Contains(key)) return;
             RemoveAt(IndexOf(key));
         }
-        public virtual void Remove(TV val)
+        public override bool Remove(TV val)
         {
-            if (IsReadOnly || !serializedValues.Contains(val)) return;
+            if (IsReadOnly || !serializedValues.Contains(val)) return false;
             RemoveAt(IndexOf(val));
+            return true;
         }
-        public virtual void RemoveAt(int i)
+        public override void RemoveAt(int i)
         {
             if (IsReadOnly || i < 0 || i >= serializedValues.Count) return;
             serializedKeys.RemoveAt(i);
             serializedValues.RemoveAt(i);
         }
-        public virtual void Clear()
+        public override void Clear()
         {
             serializedKeys.Clear();
             serializedValues.Clear();
@@ -112,13 +108,11 @@ namespace SLS.ListUtilities
         public bool ContainsValue(TV i) => serializedValues.Contains(i);
         public bool ContainsPair(KeyValuePair<TK, TV> test) => ContainsKey(test.Key) && this[test.Key].Equals(test.Value);
         public bool Contains(TK i) => ContainsKey(i);
-        public bool Contains(TV i) => ContainsValue(i);
         public bool Contains(KeyValuePair<TK, TV> test) => ContainsPair(test);
 
         public int IndexOfKey(TK i) => serializedKeys.IndexOf(i);
         public int IndexOfValue(TV i) => serializedValues.IndexOf(i);
         public int IndexOf(TK i) => IndexOfKey(i);
-        public int IndexOf(TV i) => IndexOfValue(i);
 
         public Dictionary<TK, TV> ToNativeDictionary() => serializedKeys.Zip(serializedValues, (n, v) => new { n, v }).ToDictionary(x => x.n, x => x.v);
 
@@ -164,10 +158,6 @@ namespace SLS.ListUtilities
         ICollection<TV> IDictionary<TK, TV>.Values => Values as ICollection<TV>;
         int ICollection<KeyValuePair<TK, TV>>.Count => Count;
 
-        public bool IsFixedSize => false;
-        public bool IsSynchronized => false;
-        public object SyncRoot => this;
-
         TV IReadOnlyList<TV>.this[int index] => ((IReadOnlyList<TV>)serializedValues)[index];
 
         object IDictionary.this[object key]
@@ -204,7 +194,7 @@ namespace SLS.ListUtilities
             return true;
         }
         IEnumerator<KeyValuePair<TK, TV>> IEnumerable<KeyValuePair<TK, TV>>.GetEnumerator() => KeyValuePairs().GetEnumerator();
-        public void CopyTo(Array array, int index)
+        new public void CopyTo(Array array, int index)
         {
             if (array == null) throw new ArgumentNullException(nameof(array));
             if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
@@ -237,7 +227,6 @@ namespace SLS.ListUtilities
 
             throw new ArgumentException("Invalid array type", nameof(array));
         }
-        public IEnumerator<TV> GetEnumerator() => ((IEnumerable<TV>)serializedValues).GetEnumerator();
 
         // Adapter to expose a IDictionaryEnumerator from an IEnumerable<KeyValuePair<,>>
         private class DictionaryEnumeratorAdapter : IDictionaryEnumerator
