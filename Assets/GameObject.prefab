@@ -208,12 +208,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Test
   polys:
-    rid: 5978800358760120402
+    value:
+      rid: -2
   references:
     version: 2
     RefIds:
-    - rid: 5978800358760120402
-      type: {class: PolymorphTest/Int, ns: , asm: Assembly-CSharp}
-      data:
-        str: 1111
-        I: 1
+    - rid: -2
+      type: {class: , ns: , asm: }

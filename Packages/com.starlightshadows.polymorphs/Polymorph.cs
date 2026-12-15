@@ -21,25 +21,7 @@ public abstract partial class Polymorph
 #if UNITY_EDITOR
     public virtual void OverrideBody(VisualElement container, SerializedProperty property)
     {
-        // Iterate visible children of the property and add a PropertyField for each.
-        SerializedProperty iterator = property.Copy();
-        SerializedProperty end = iterator.GetEndProperty(); // one past the last child
-                                                            // Move into the first visible child
-        if (!iterator.NextVisible(true))
-            return;
-
-        while (!SerializedProperty.EqualContents(iterator, end))
-        {
-            // Make a copy for the PropertyField since iterator will advance
-            var childProp = iterator.Copy();
-            var field = new PropertyField(childProp);
-            field.Bind(property.serializedObject);
-            container.Add(field);
-
-            // Advance to next visible sibling/child
-            if (!iterator.NextVisible(false))
-                break;
-        }
+        // PropertyField supplies the serialized child fields; overrides may customize the generated body.
     }
 #endif
 }

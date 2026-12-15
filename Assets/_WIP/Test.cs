@@ -10,7 +10,7 @@ using System.Diagnostics;
 
 public class Test : MonoBehaviour, ITestable
 {
-    public Polymorph.Single<PolymorphTest> polys = new();
+    public Polymorph.Dictionary<PolymorphTest> polys = new(); 
 }
 
 
