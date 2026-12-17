@@ -1,7 +1,6 @@
 ﻿using SLS.EditorUtilities;
 using UnityEngine;
 using UnityEngine.UIElements;
-using static UnityEngine.GraphicsBuffer;
 
 namespace SLS.ListUtilities.Editor
 {
@@ -92,12 +91,6 @@ namespace SLS.ListUtilities.Editor
             /// </summary>
             public Label Label { get; set; }
             /// <summary>
-            /// This is the <see cref="VisualElement"/> that the Context Menu for this item should appear when right-clicking.
-            /// <br/> Should be set in <see cref="Content"/> or <see cref="PostContent"/>
-            /// <br/> If nothing is designated as the target, the DragHandle will be used instead.
-            /// </summary>
-            public VisualElement ContextMenuTarget { get; set; }
-            /// <summary>
             /// The Index of this Item within its owning List
             /// </summary>
             public int Index => parent != null ? parent.IndexOf(this) : -1;
@@ -111,11 +104,8 @@ namespace SLS.ListUtilities.Editor
                 content.style.minHeight = 14;
                 content.DelayedBuild(() =>
                 {
-                    Label = content.Q<Label>(null, "unity-label");
-                    ContextMenuTarget ??= Label;
-
-                    (ContextMenuTarget ?? dragHandle)
-                    .RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+                    Label ??= content.Q<Label>();
+                    RegisterContextMenu(Label ?? dragHandle);
                 });
             }
 
@@ -169,6 +159,12 @@ namespace SLS.ListUtilities.Editor
             #endregion
 
             #region Context Menus 
+
+            protected void RegisterContextMenu(VisualElement target, bool deregister = true)
+            {
+                if(!deregister) target.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+                else target.UnregisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+            } 
 
             /// <summary>
             /// An overridable Re-definition function for the Context Menu tied to this item.

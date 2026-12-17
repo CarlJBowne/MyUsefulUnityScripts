@@ -229,11 +229,16 @@ public class PolymorphEditors
         public Button ChangeButton { get; private set; }
 
         public Label activeLabel => activeToggle?.labelElement;
+        public string text
+        {
+            get => activeToggle.text;
+            set => activeToggle.text = value;
+        }
 
         public void SetCurrentType(Type type)
         {
             if (property == null) return;
-            if (type == currentType || !baseType.IsAssignableFrom(type)) return;
+            if (type == currentType || (type != null && !baseType.IsAssignableFrom(type))) return;
 
             currentType = type;
             property.serializedObject.Update();
@@ -254,15 +259,22 @@ public class PolymorphEditors
             propertyField.BindProperty(property);
             emptyFoldout.BindProperty(property);
             activeToggle = null;
-            ChangeButton.text = currentType.Name;
+            ChangeButton.text = currentType != null ? currentType.Name : "";
             ActiveElement.DelayedBuild(PostBuild);
             this.Add(ActiveElement);
         }
-        public void PostBuild()
+        protected void PostBuild()
         {
             if (property == null) return;
             activeToggle = ActiveElement.Q<Toggle>();
             activeToggle ??= ActiveElement.Q<Toggle>(classes: "unity-foldout__toggle");
+            activeToggle ??= ActiveElement.childCount > 0 ? ActiveElement[0] as Toggle : null;
+            if (activeToggle == null)
+            {
+                ActiveElement.schedule.Execute(PostBuild);
+                return;
+            }
+
             ChangeButton.parent?.Remove(ChangeButton);
             ChangeButton.RemoveFromHierarchy();
             activeToggle?.Add(ChangeButton);
@@ -467,7 +479,7 @@ public class PolymorphEditors
             }
             protected override void PostContent()
             {
-                ContextMenuTarget = (content as HeaderDrawer).activeToggle.labelElement;
+                RegisterContextMenu((content as HeaderDrawer).activeLabel);
                 base.PostContent();
             }
         }
@@ -608,9 +620,9 @@ public class PolymorphEditors
             property.serializedObject.Update();
         }
 
-        protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+        protected override void ContextMenu(ContextualMenuPopulateEvent evt)
         {
-            base.EstablishContextMenu(evt);
+            base.ContextMenu(evt);
             if (LookupTable != null)
             {
                 var list = evt.menu.MenuItems();
@@ -687,7 +699,11 @@ public class PolymorphEditors
                     label = "",
                     style =
                     {
-                        height = EditorGUIUtility.singleLineHeight - 4,
+                        height = EditorGUIUtility.singleLineHeight - 2,
+                        marginLeft = 0,
+                        marginRight = 2,
+                        marginTop = 0,
+                        marginBottom = 0,
                         flexGrow = 1f,
                         flexBasis = Length.Percent(50)
                     }
@@ -706,7 +722,7 @@ public class PolymorphEditors
                         KeyField.tooltip = $"Key: {HashProp.intValue}";
                         parent.CallUpdateColors();
                     });
-                    ContextMenuTarget = KeyField;
+                    RegisterContextMenu(KeyField);
                 }));
 
                 ValueHeader = new HeaderDrawer(ValueProp, parent.targetBaseType)
@@ -722,6 +738,8 @@ public class PolymorphEditors
                 {
                     ValueHeader.activeToggle.Add(KeyField);
                     ValueHeader.ChangeButton.BringToFront();
+                    ValueHeader.text = ValueHeader.text.Replace("Element ", "");
+                    RegisterContextMenu(ValueHeader.activeToggle);
                 });
 
                 return content;
@@ -730,7 +748,7 @@ public class PolymorphEditors
 
             protected override void PostContent()
             {
-                ContextMenuTarget = KeyField;
+                RegisterContextMenu(KeyField);
                 base.PostContent();
             }
 

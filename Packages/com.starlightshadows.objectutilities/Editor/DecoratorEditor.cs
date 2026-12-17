@@ -820,9 +820,9 @@ namespace SLS.ObjectUtilities.Editor
                 .Where(candidate => candidate != null &&
                 (unityType.IsInstanceOfType(candidate) && interfaceType.IsInstanceOfType(candidate)) || (candidate is GameObject g && g.GetComponent(interfaceType) != null));
 
-            protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+            protected override void ContextMenu(ContextualMenuPopulateEvent evt)
             {
-                base.EstablishContextMenu(evt);
+                base.ContextMenu(evt);
                 evt.menu.InsertAction(0, "Get", GetItemsContextMenu);
                 evt.menu.InsertAction(1, "Get from Children", GetItemsInChildrenContextMenu);
             }

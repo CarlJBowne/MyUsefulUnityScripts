@@ -91,9 +91,9 @@ namespace SLS.ListUtilities.Editor
         //}
 
 
-        protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+        protected override void ContextMenu(ContextualMenuPopulateEvent evt)
         {
-            base.EstablishContextMenu(evt);
+            base.ContextMenu(evt);
             var list = evt.menu.MenuItems();
             list.Insert(1, new DropdownMenuAction("Remove Duplicates", RemoveDuplicatesContextMenu, DropDownMenuStatus));
         }
@@ -265,7 +265,7 @@ namespace SLS.ListUtilities.Editor
 
             protected override void PostContent()
             {
-                ContextMenuTarget = KeyField;
+                RegisterContextMenu(KeyField);
                 base.PostContent();
             }
 
@@ -471,7 +471,7 @@ namespace SLS.ListUtilities.Editor
 
                 ValueField.BindProperty(property);
 
-                ContextMenuTarget = KeyField;
+                RegisterContextMenu(KeyField);
                 KeyField.tooltip = $"Hash: {HashProp.intValue}";
             }
 

@@ -177,7 +177,7 @@ namespace SLS.ListUtilities.Editor
         /// Establishes context menu entries for the list header. Override to add custom context items.
         /// </summary>
         /// <param name="menu">The GenericMenu instance to populate.</param>
-        protected override void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+        protected override void ContextMenu(ContextualMenuPopulateEvent evt)
         {
             evt.menu.InsertAction(0, "Clear", ClearContextMenu);
             var list = evt.menu.MenuItems();
@@ -297,23 +297,7 @@ namespace SLS.ListUtilities.Editor
                 }
             }
             protected virtual VisualElement BuildContent() => content = new PropertyField(property);
-            protected virtual void PostContent()
-            {
-                Label = content.Q<Label>(null, "unity-label");
-                ContextMenuTarget ??= Label;
-
-                if (ContextMenuTarget != null)
-                {
-                    ContextMenuTarget.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                    dragHandle.MoveCallback<ContextClickEvent>(ContextMenuTarget, TrickleDown.TrickleDown);
-                }
-                else
-                    dragHandle.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-
-                (ContextMenuTarget ?? dragHandle)
-                .RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                content.Bind(property.serializedObject);
-            }
+            protected virtual void PostContent() => content.Bind(property.serializedObject);
 
             #endregion
 

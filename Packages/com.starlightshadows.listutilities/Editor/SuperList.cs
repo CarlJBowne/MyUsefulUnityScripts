@@ -93,7 +93,7 @@ namespace SLS.ListUtilities.Editor
                     {
                         F.RegisterValueChangedCallback(ev => parent.collectionBackground.Display(ev.newValue));
 
-                        F.RegisterCallback<ContextualMenuPopulateEvent>(Parent.EstablishContextMenu);
+                        F.RegisterCallback<ContextualMenuPopulateEvent>(Parent.ContextMenu);
 
                         F.RegisterValueChangedCallback(ButtonClicked);
 
@@ -547,7 +547,7 @@ namespace SLS.ListUtilities.Editor
         /// Establishes context menu entries for the list header. Override to add custom context items.
         /// </summary>
         /// <param name="menu">The GenericMenu instance to populate.</param>
-        protected virtual void EstablishContextMenu(ContextualMenuPopulateEvent evt)
+        protected virtual void ContextMenu(ContextualMenuPopulateEvent evt)
         {
             evt.menu.InsertAction(0, "Clear", ClearContextMenu);
             var list = evt.menu.MenuItems();
