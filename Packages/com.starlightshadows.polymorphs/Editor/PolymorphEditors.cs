@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Net.Configuration;
 using System.Reflection;
 using NUnit.Framework;
 using SLS.EditorUtilities;
@@ -11,7 +12,9 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static PlasticGui.WorkspaceWindow.Update.UpdateWorkspaceOperation;
 using static Polymorph;
+using static PolymorphEditors;
 using static SLS.ListUtilities.Editor.SerializedDictionaryPropDrawer;
 
 public class PolymorphEditors
@@ -166,19 +169,13 @@ public class PolymorphEditors
 
     public class HeaderDrawer : VisualElement
     {
-        private readonly Type declaredType;
-        private readonly bool allowTypeChange;
-        private readonly PropertyField propertyField = new();
-        private readonly Foldout emptyDisplay = new();
-        private VisualElement activeDisplay;
-
-        public HeaderDrawer(SerializedProperty property = null, Type declareType = null, bool allowTypeChange = true)
+        public HeaderDrawer(SerializedProperty property = null, Type declareType = null)
         {
-            this.allowTypeChange = allowTypeChange;
-            this.property = property;
-            BaseType = declaredType ?? GetDeclaredFieldType(null, property) ?? typeof(Polymorph);
-            name = $"HeaderDrawer-{BaseType.Name}-{property?.name}";
-            style.flexDirection = FlexDirection.Column;
+            propertyField = new();
+            emptyFoldout = new();
+
+            //propertyField.RegisterCallback<AttachToPanelEvent>(ev => PostBuild());
+            //emptyFoldout.RegisterCallback<AttachToPanelEvent>(ev => PostBuild());
 
             ChangeButton = new Button(ChangeButtonClicked)
             {
@@ -193,6 +190,7 @@ public class PolymorphEditors
                     paddingLeft = 6,
                     paddingRight = 6,
                     minWidth = Length.Percent(20f),
+                    maxWidth = Length.Percent(80f),
                     height = 16,
                     flexShrink = 0,
                 }
@@ -200,141 +198,110 @@ public class PolymorphEditors
             void ChangeButtonClicked()
             {
                 if (this.property != null)
-                    ShowChooseTypeMenu(BaseType, CurrentType != null, UpdateType);
+                    ShowChooseTypeMenu(baseType, NonNull, SetCurrentType);
             }
+            emptyFoldout.DelayedBuild(() => { emptyFoldout.Q(classes: Foldout.checkmarkUssClassName).visible = false; });
 
-            this.Add(emptyDisplay);
-            emptyDisplay.Display(false);
-            emptyDisplay.style.flexGrow = 1f;
-            emptyDisplay.Q(classes: Foldout.checkmarkUssClassName).visible = false;
-
-            this.Add(propertyField);
-            propertyField.Display(false);
-            propertyField.style.flexGrow = 1f;
-
-            if (property != null) BindProperty(property, declareType);
-
-            Update();
+            if (property != null && declareType != null) BindProperty(property, declareType);
         }
 
-        #region Pieces
-
-        public Foldout Foldout => activeDisplay == emptyDisplay ? emptyDisplay : propertyField.Q<Foldout>();
-        public Toggle FoldoutToggle => Foldout?.Q<Toggle>(null, Foldout.toggleUssClassName);
-        public VisualElement Arrow => FoldoutToggle?.Q<VisualElement>(null, "unity-foldout__checkmark");
-        public Label Label => FoldoutToggle?.Q<Label>(null, "unity-label");
-        public Button ChangeButton { get; }
-
-        #endregion
-
-        #region Data
-
-        public SerializedProperty property { get; protected set; }
-        public Type BaseType { get; protected set; }
-        public Type CurrentType { get; protected set; }
-        public Action<Type> OnTypeChanged;
-        public bool drawnSuccessfully { get; private set; }
-        public event Action OnSetCallback;
-
-        public void BindProperty(SerializedProperty targetProperty, Type declareType = null)
+        //Data
+        public SerializedProperty property { get; private set; }
+        public Type baseType { get; private set; }
+        public Type currentType { get; private set; }
+        public event Action<Type> OnTypeChanged;
+        public event Action OnBuild;
+        public bool NonNull => currentType != null;
+        public VisualElement ActiveElement => NonNull ? propertyField : emptyFoldout;
+        public bool Expanded
         {
-            property = targetProperty;
-            emptyDisplay.text = property.displayName;
-            propertyField.label = property.displayName;
-            BaseType = declaredType ?? BaseType ?? GetDeclaredFieldType(null, targetProperty) ?? typeof(Polymorph);
-            name = $"HeaderDrawer-{BaseType.Name}-{property?.name}";
-            Update();
-        }
-
-        public void UnbindProperty()
-        {
-            propertyField.Unbind();
-            emptyDisplay.Unbind();
-            ChangeButton.RemoveFromHierarchy();
-            Clear();
-            activeDisplay = null;
-            property = null;
-            CurrentType = null;
-            drawnSuccessfully = false;
-        }
-
-        public void Update()
-        {
-            propertyField.Unbind();
-            propertyField.Clear();
-            emptyDisplay.Unbind();
-            ChangeButton.RemoveFromHierarchy();
-            activeDisplay = null;
-            drawnSuccessfully = false;
-
-            if (property == null)
-            {
-                CurrentType = null;
-                ChangeButton.text = "";
-                ChangeButton.SetEnabled(false);
-                return;
-            }
-
-            CurrentType = property.managedReferenceValue?.GetType();
-            ChangeButton.text = CurrentType?.Name ?? "";
-            ChangeButton.SetEnabled(allowTypeChange);
-
-            emptyDisplay.BindProperty(property);
-            propertyField.BindProperty(property);
-
-            emptyDisplay.Display(CurrentType == null);
-            propertyField.Display(CurrentType != null);
-            activeDisplay = CurrentType != null ? propertyField : emptyDisplay;
-
-            if (CurrentType != null)
-            {
-                if (property.managedReferenceValue is Polymorph polymorph)
-                    polymorph.OverrideBody(propertyField.contentContainer, property);
-            }
-
-            activeDisplay.schedule.Execute(PostUpdate);
-            drawnSuccessfully = true;
-        }
-
-        void PostUpdate()
-        {
-            Toggle toggle = activeDisplay.Q<Toggle>();
-            if (toggle != null) toggle.Add(ChangeButton);
-
-            //I'm pretty sure this is a holdover from a VERY different configuration.
-            //Label label = activeDisplay.Q<Label>(null, "unity-label");
-            //label?.RegisterCallback<PointerUpEvent>(evt =>
-            //{
-            //    if (evt.button != 1 || label.panel == null) return;
-            //    using PointerUpEvent labelEvent = PointerUpEvent.GetPooled(evt);
-            //    labelEvent.target = label;
-            //    label.panel.visualTree.SendEvent(labelEvent);
-            //});
-        }
-
-        #endregion
-
-        void UpdateType(Type type)
-        {
-            if (property == null || type == CurrentType) return;
-
-            property.serializedObject.Update();
-            property.managedReferenceValue = type != null ? Activator.CreateInstance(type) as Polymorph : null;
-            property.serializedObject.ApplyModifiedProperties();
-            Update();
-
-            if (CurrentType != null) expanded = true;
-            OnTypeChanged?.Invoke(CurrentType);
-            OnSetCallback?.Invoke();
-        }
-
-        public bool expanded
-        {
-            get => Foldout?.value ?? false;
+            get => activeToggle != null && activeToggle.value;
             set
             {
-                if (Foldout != null) Foldout.value = value;
+                if (activeToggle == null) return;
+                activeToggle.value = value;
             }
+        }
+        //Pieces
+        public PropertyField propertyField { get; private set; }
+        public Foldout emptyFoldout { get; private set; }
+        public Toggle activeToggle { get; private set; }
+        public Button ChangeButton { get; private set; }
+
+        public Label activeLabel => activeToggle?.labelElement;
+
+        public void SetCurrentType(Type type)
+        {
+            if (property == null) return;
+            if (type == currentType || !baseType.IsAssignableFrom(type)) return;
+
+            currentType = type;
+            property.serializedObject.Update();
+            property.managedReferenceValue = NonNull ? Activator.CreateInstance(type) as Polymorph : null;
+            property.serializedObject.ApplyModifiedProperties();
+
+            Build();
+
+        }
+        public void Build()
+        {
+            if (property == null) return;
+            this.Clear();
+            propertyField.Unbind();
+            emptyFoldout.Unbind();
+            propertyField.Clear();
+            emptyFoldout.Clear();
+            propertyField.BindProperty(property);
+            emptyFoldout.BindProperty(property);
+            activeToggle = null;
+            ChangeButton.text = currentType.Name;
+            ActiveElement.DelayedBuild(PostBuild);
+            this.Add(ActiveElement);
+        }
+        public void PostBuild()
+        {
+            if (property == null) return;
+            activeToggle = ActiveElement.Q<Toggle>();
+            activeToggle ??= ActiveElement.Q<Toggle>(classes: "unity-foldout__toggle");
+            ChangeButton.parent?.Remove(ChangeButton);
+            ChangeButton.RemoveFromHierarchy();
+            activeToggle?.Add(ChangeButton);
+            if (property.managedReferenceValue is Polymorph P) P.OverrideBody(propertyField.contentContainer, property);
+            OnBuild?.Invoke();
+        }
+
+        public void BindProperty(SerializedProperty prop, Type targetType)
+        {
+            UnBind();
+            property = prop;
+            baseType = targetType;
+            propertyField.label = prop.displayName;
+            emptyFoldout.text = prop.displayName;
+            name = $"HeaderDrawer-{baseType.Name}-{property?.name}";
+
+            if (property.managedReferenceValue != null)
+                currentType = property.managedReferenceValue.GetType();
+
+            Build();
+        }
+        public void UnBind()
+        {
+            if (property == null) return;
+            propertyField.Unbind();
+            emptyFoldout.Unbind();
+            propertyField?.contentContainer?.Clear();
+            emptyFoldout?.contentContainer?.Clear();
+            ChangeButton.RemoveFromHierarchy();
+            this.Clear();
+            property = null;
+            baseType = null;
+            currentType = null;
+        }
+
+        public HeaderDrawer DelayedBuild(Action action)
+        {
+            OnBuild += action;
+            return this;
         }
 
         public Polymorph value
@@ -347,7 +314,7 @@ public class PolymorphEditors
                 property.serializedObject.Update();
                 property.managedReferenceValue = value;
                 property.serializedObject.ApplyModifiedProperties();
-                Update();
+                Build();
                 using ChangeEvent<Polymorph> evt = ChangeEvent<Polymorph>.GetPooled(oldValue, value);
                 evt.target = this;
                 SendEvent(evt);
@@ -360,9 +327,11 @@ public class PolymorphEditors
             property.serializedObject.Update();
             property.managedReferenceValue = newValue;
             property.serializedObject.ApplyModifiedProperties();
-            Update();
+            Build();
         }
+
     }
+
     public class TabbedDrawer : VisualElement
     {
         public TabbedDrawer() : base()
@@ -489,7 +458,8 @@ public class PolymorphEditors
 
             protected override VisualElement BuildContent()
             {
-                HeaderDrawer result = new(property, parent.baseType, allowTypeChange: false);
+                HeaderDrawer result = new(property, parent.baseType);
+                result.ChangeButton.SetEnabled(false);
                 result.style.marginLeft = 14;
                 result.style.marginRight = 3;
                 content = result;
@@ -497,7 +467,7 @@ public class PolymorphEditors
             }
             protected override void PostContent()
             {
-                ContextMenuTarget = (content as HeaderDrawer).FoldoutToggle;
+                ContextMenuTarget = (content as HeaderDrawer).activeToggle.labelElement;
                 base.PostContent();
             }
         }
@@ -710,7 +680,36 @@ public class PolymorphEditors
                     }
                 };
 
-                ValueHeader = new HeaderDrawer(ValueProp, parent.targetBaseType, allowTypeChange: false)
+                KeyField?.Unbind();
+                KeyField ??= new()
+                {
+                    isDelayed = true,
+                    label = "",
+                    style =
+                    {
+                        height = EditorGUIUtility.singleLineHeight - 4,
+                        flexGrow = 1f,
+                        flexBasis = Length.Percent(50)
+                    }
+                };
+                KeyField.BindProperty(KeyProp);
+                KeyField.DelayedBuild(() => KeyField.RegisterValueChangedCallback(ev =>
+                {
+                    KeyProp.stringValue = ev.newValue;
+                    HashProp.intValue = ev.newValue.Hash();
+                    KeyProp.serializedObject.ApplyModifiedProperties();
+                    parent.CallUpdateColors();
+                    KeyField.tooltip = $"Key: {HashProp.intValue}";
+                    KeyField.RegisterValueChangedCallback(ev =>
+                    {
+                        HashProp.intValue = ev.newValue.Hash();
+                        KeyField.tooltip = $"Key: {HashProp.intValue}";
+                        parent.CallUpdateColors();
+                    });
+                    ContextMenuTarget = KeyField;
+                }));
+
+                ValueHeader = new HeaderDrawer(ValueProp, parent.targetBaseType)
                 {
                     style =
                     {
@@ -721,55 +720,8 @@ public class PolymorphEditors
                     }
                 }.AddTo(content).DelayedBuild(() =>
                 {
-                    // Name field (visible)
-                    KeyField?.Unbind();
-                    VisualElement header = ValueHeader.ChangeButton.parent;
-                    KeyField = new TextField().AddTo(header, k =>
-                    {
-                        k.style.flexBasis = Length.Percent(50);
-                        k.label = "";
-                        k.style.height = EditorGUIUtility.singleLineHeight - 2;
-                        k.style.flexGrow = 1;
-                        k.SendToBack();
-                        if (ValueHeader.Arrow != null)
-                        {
-                            ValueHeader.Arrow.SendToBack();
-                            ValueHeader.Arrow.style.marginRight = 0;
-                        }
-                        if (ValueHeader.Label != null)
-                        {
-                            ValueHeader.Label.style.marginLeft = 4;
-                            ValueHeader.Label.style.flexGrow = 0;
-                            ValueHeader.Label.ShrinkToTextWidth();
-                        }
-                        ValueHeader.ChangeButton.BringToFront();
-
-                        k.SetValueWithoutNotify(KeyProp.stringValue);
-
-                        k.SetValueWithoutNotify(KeyProp.stringValue);
-                        k.BindProperty(KeyProp);
-                        k.isDelayed = true;
-                        // When name changes, update the hash key and propagate duplicate checks
-                        k.DelayedBuild(() => k.RegisterValueChangedCallback(ev =>
-                        {
-                            KeyProp.stringValue = ev.newValue;
-                            HashProp.intValue = ev.newValue.Hash();
-                            KeyProp.serializedObject.ApplyModifiedProperties();
-                            parent.CallUpdateColors();
-                        }));
-
-                        k.tooltip = $"Key: {HashProp.intValue}";
-                        k.RegisterValueChangedCallback(ev =>
-                        {
-                            HashProp.intValue = ev.newValue.Hash();
-                            k.tooltip = $"Key: {HashProp.intValue}";
-                            parent.CallUpdateColors();
-                        });
-
-                        ContextMenuTarget = k;
-
-
-                    });
+                    ValueHeader.activeToggle.Add(KeyField);
+                    ValueHeader.ChangeButton.BringToFront();
                 });
 
                 return content;
@@ -816,11 +768,10 @@ public class PolymorphEditors
 
     #region Property Drawers
 
-    [CustomPropertyDrawer(typeof(Polymorph), true)]
+    [CustomPropertyDrawer(typeof(ShowHeaderAttribute), true)]
     public class DirectDrawer : PropertyDrawer
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property)
-            => new HeaderDrawer(property, GetDeclaredFieldType(fieldInfo, property));
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) => new HeaderDrawer(property, GetDeclaredFieldType(fieldInfo, property));
     }
 
     [CustomPropertyDrawer(typeof(Single<>), true)]

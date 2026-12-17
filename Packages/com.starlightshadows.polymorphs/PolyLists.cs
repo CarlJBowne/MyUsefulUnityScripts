@@ -264,8 +264,11 @@ public abstract partial class Polymorph
     }
 
     [System.Serializable]
-    public class Dictionary<T> : HashedListSReference<T> where T : Polymorph
+    public class Dictionary<T> : HashedListS<T> where T : Polymorph
     {
+        [field: SerializeField, SerializeReference] 
+        protected override List<T> serializedValues { get; set; } = new();
+
         public void Clone(Polymorph.Dictionary<T> source, DictionaryCloneOp op = DictionaryCloneOp.Transfer)
         {
             if (source == null) return;

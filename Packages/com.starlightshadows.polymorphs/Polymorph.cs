@@ -24,4 +24,9 @@ public abstract partial class Polymorph
         // PropertyField supplies the serialized child fields; overrides may customize the generated body.
     }
 #endif
+
+    public class ShowHeaderAttribute : PropertyAttribute
+    {
+
+    }
 }
