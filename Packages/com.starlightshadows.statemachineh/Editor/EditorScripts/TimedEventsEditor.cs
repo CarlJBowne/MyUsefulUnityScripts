@@ -186,7 +186,6 @@ namespace SLS.StateMachineUltimate.Timelines.Editor
                     t.style.maxWidth = 90;
                     t.isDelayed = true;
                     t.BindProperty(TimeProp);
-                    RegisterContextMenu(t);
                     t.DelayedBuild(() => t.RegisterValueChangedCallback(ev => parent.ReorderElements(Index, ev)));
                 });
 

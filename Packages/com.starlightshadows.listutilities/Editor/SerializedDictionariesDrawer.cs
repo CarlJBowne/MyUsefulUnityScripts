@@ -33,13 +33,11 @@ namespace SLS.ListUtilities.Editor
         }
 
         public override bool allowCounterEdit => false;
-        public override bool allowGetButton => false;
         public override int Count => property.arraySize;
 
         public ILookupTable LookupTable { get; protected set; }
         public SerializedProperty rootProperty { get; protected set; }
         public SerializedProperty KeysProperty { get; protected set; }
-        public Type ValueType { get; protected set; }
         public Type KeyType { get; protected set; }
         new public ListItem this[int i] => items[i] as ListItem;
         public List<bool> isDuplicate { get; protected set; }
@@ -113,6 +111,45 @@ namespace SLS.ListUtilities.Editor
             if (applyToItems)
                 for (int i = 0; i < items.Count && i < isDuplicate.Count; i++)
                     items[i].UpdateBackground();
+        }
+
+        public override bool allowGetButton => (property.serializedObject.targetObject is Component && (ValueType.IsSceneObjectType() || KeyType.IsSceneObjectType())) || (property.serializedObject.targetObject is ScriptableObject && ValueType.IsScriptableObjectType());
+        public override void GetButtonFunction()
+        {
+            Selection.Clear();
+
+            if(property.serializedObject.targetObject is Component)
+            {
+                if(ValueType == typeof(GameObject))
+                {
+
+                }
+                else if(KeyType == typeof(GameObject))
+                {
+
+                }
+                else if (typeof(Component).IsAssignableFrom(ValueType))
+                {
+
+                }
+            }
+            else
+            {
+
+            }
+
+            if (property.serializedObject.targetObject is not Component C) return;
+            if (ValueType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);
+            else foreach (Component item in C.GetComponentsInChildren(ValueType)) Apply(item);
+            void Apply(UnityEngine.Object value)
+            {
+                int newID = Selection.NewItemID;
+                ValueFactory(newID);
+                property.GetArrayElementAtIndex(Count - 1).objectReferenceValue = value;
+                AddItem(ItemFactory(), newID);
+                items[newID].Build();
+                Selection[newID] = true;
+            }
         }
 
 
@@ -261,12 +298,6 @@ namespace SLS.ListUtilities.Editor
                     // ValueField already added
                 }
 
-            }
-
-            protected override void PostContent()
-            {
-                RegisterContextMenu(KeyField);
-                base.PostContent();
             }
 
             protected virtual void PostIsFoldout(Foldout foldout)
@@ -437,7 +468,7 @@ namespace SLS.ListUtilities.Editor
                         top = 0,
                         flexBasis = new Length(30, LengthUnit.Percent),
                     },
-                    isDelayed = true
+                    isDelayed = false
                 };
                 KeyField.SetValueWithoutNotify(KeyProp.stringValue);
                 KeyField.RegisterValueChangedCallback(UpdateKey);
@@ -471,7 +502,6 @@ namespace SLS.ListUtilities.Editor
 
                 ValueField.BindProperty(property);
 
-                RegisterContextMenu(KeyField);
                 KeyField.tooltip = $"Hash: {HashProp.intValue}";
             }
 
@@ -510,6 +540,8 @@ namespace SLS.ListUtilities.Editor
 
             protected virtual void UpdateKey(ChangeEvent<string> evt)
             {
+                KeyProp.stringValue = evt.newValue;
+                KeyProp.serializedObject.ApplyModifiedProperties();
                 HashProp.intValue = evt.newValue.Hash();
                 HashProp.serializedObject.ApplyModifiedProperties();
                 KeyField.tooltip = $"Hash: {HashProp.intValue}";

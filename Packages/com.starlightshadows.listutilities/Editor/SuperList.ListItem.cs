@@ -68,7 +68,7 @@ namespace SLS.ListUtilities.Editor
                     glyph.RegisterCallback<WheelEvent>((evt) =>
                     {
                         if (evt.delta.y == 0) return;
-                        parent.ReorderCommand(Index, Index + evt.delta.y.Sign());
+                        parent.DoReorder(Index, Index + evt.delta.y.Sign());
                         evt.StopPropagation();
                     });
                 }
@@ -105,7 +105,7 @@ namespace SLS.ListUtilities.Editor
                 content.DelayedBuild(() =>
                 {
                     Label ??= content.Q<Label>();
-                    RegisterContextMenu(Label ?? dragHandle);
+                    RegisterContextMenu();
                 });
             }
 
@@ -160,11 +160,12 @@ namespace SLS.ListUtilities.Editor
 
             #region Context Menus 
 
-            protected void RegisterContextMenu(VisualElement target, bool deregister = true)
+            protected void RegisterContextMenu(VisualElement target = null, bool register = true)
             {
-                if(!deregister) target.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-                else target.UnregisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
-            } 
+                target ??= this;
+                target.UnregisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+                if (register) target.RegisterCallback<ContextualMenuPopulateEvent>(ContextMenu, TrickleDown.TrickleDown);
+            }
 
             /// <summary>
             /// An overridable Re-definition function for the Context Menu tied to this item.
@@ -209,7 +210,7 @@ namespace SLS.ListUtilities.Editor
             public virtual void DuplicateContextMenu(DropdownMenuAction C)
             {
                 if (parent.Selection.Count == 0) parent.Selection.Select(Index);
-                parent.DuplicateCommand();
+                parent.DoDuplicate();
             }
             /// <summary>
             /// The Action called when the "Delete" Context Menu Item is called.
@@ -219,7 +220,7 @@ namespace SLS.ListUtilities.Editor
             {
                 if (parent == null) return;
                 if (parent.Selection.Count == 0) parent.Selection.Select(Index);
-                parent.RemoveCommand();
+                parent.RemoveButton();
             }
 
             public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;

@@ -232,7 +232,12 @@ public class PolymorphEditors
         public string text
         {
             get => activeToggle.text;
-            set => activeToggle.text = value;
+            set
+            {
+                activeToggle.text = value;
+                propertyField.label = value;
+                emptyFoldout.text = value;
+            }
         }
 
         public void SetCurrentType(Type type)
@@ -435,10 +440,10 @@ public class PolymorphEditors
 
         public override bool allowCounterEdit => false;
 
-        public override void AddCommand() => ShowTypeChooser?.Invoke();
-
-
         public Action ShowTypeChooser;
+        public override void AddButton() => ShowTypeChooser?.Invoke();
+
+
 
         public virtual void TypeChosen(Type chosen)
         {
@@ -471,35 +476,26 @@ public class PolymorphEditors
             protected override VisualElement BuildContent()
             {
                 HeaderDrawer result = new(property, parent.baseType);
-                result.ChangeButton.SetEnabled(false);
+                //result.ChangeButton.SetEnabled(false);
                 result.style.marginLeft = 14;
                 result.style.marginRight = 3;
                 content = result;
                 return result;
-            }
-            protected override void PostContent()
-            {
-                RegisterContextMenu((content as HeaderDrawer).activeLabel);
-                base.PostContent();
             }
         }
 
     }
     public class DictionaryDrawer : HashedListDrawer
     {
-        private Type targetBaseType;
+        private Type baseType;
 
-        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo)
-        {
-            header.AddButton.clicked -= AddCommand;
-            header.AddButton.clicked += AddButtonPressed;
-        }
+        public DictionaryDrawer(SerializedProperty rootProperty, FieldInfo fieldInfo) : base(rootProperty, fieldInfo) { }
 
         public override void Serialize(SerializedProperty rootProperty, FieldInfo fieldInfo)
         {
             //Type setup.
             LookupTable = fieldInfo.GetValue(rootProperty.serializedObject.targetObject) as ILookupTable;
-            targetBaseType = fieldInfo.FieldType.GetGenericArguments(typeof(Polymorph.Dictionary<>))[0];
+            baseType = fieldInfo.FieldType.GetGenericArguments(typeof(Polymorph.Dictionary<>))[0];
 
             this.rootProperty = rootProperty;
             KeysProperty = rootProperty.FindBackingFieldRelative("serializedKeys");
@@ -508,6 +504,8 @@ public class PolymorphEditors
             AssertProperties(rootProperty, KeysProperty, HashesProperty, property);
             header.Foldout.BindProperty(rootProperty);
             UpdateDupes();
+
+            ShowTypeChooser = () => { ShowChooseTypeMenu(baseType, false, TypeChosen); };
         }
 
         public override SuperList.ListItem ItemFactory() => new ItemDrawer();
@@ -556,10 +554,8 @@ public class PolymorphEditors
             }
         }
 
-        public virtual void AddButtonPressed()
-        {
-            PolymorphEditors.ShowChooseTypeMenu(targetBaseType, false, TypeChosen);
-        }
+        public Action ShowTypeChooser;
+        public override void AddButton() => ShowTypeChooser?.Invoke();
 
         public virtual void TypeChosen(Type chosen)
         {
@@ -580,6 +576,7 @@ public class PolymorphEditors
             property.serializedObject.ApplyModifiedProperties();
 
             AddItem(ItemFactory(), newID);
+            UpdateDupes(true);
             items[newID].Build();
             Selection.Select(newID);
         }
@@ -648,7 +645,7 @@ public class PolymorphEditors
             }
         }
 
-        public class ItemDrawer : SuperListSerial.ListItem
+        public class ItemDrawer : HashedListDrawer.ListItem
         {
             public new DictionaryDrawer parent => (DictionaryDrawer)base.parent;
 
@@ -673,9 +670,6 @@ public class PolymorphEditors
                 AssertProperties(KeyProp, HashProp, ValueProp);
             }
 
-            public SerializedProperty KeyProp { get; protected set; }
-            public TextField KeyField { get; protected set; }
-            public SerializedProperty HashProp { get; protected set; }
             public SerializedProperty ValueProp { get; protected set; }
             public HeaderDrawer ValueHeader { get; protected set; }
 
@@ -692,40 +686,9 @@ public class PolymorphEditors
                     }
                 };
 
-                KeyField?.Unbind();
-                KeyField ??= new()
-                {
-                    isDelayed = true,
-                    label = "",
-                    style =
-                    {
-                        height = EditorGUIUtility.singleLineHeight - 2,
-                        marginLeft = 0,
-                        marginRight = 2,
-                        marginTop = 0,
-                        marginBottom = 0,
-                        flexGrow = 1f,
-                        flexBasis = Length.Percent(50)
-                    }
-                };
-                KeyField.BindProperty(KeyProp);
-                KeyField.DelayedBuild(() => KeyField.RegisterValueChangedCallback(ev =>
-                {
-                    KeyProp.stringValue = ev.newValue;
-                    HashProp.intValue = ev.newValue.Hash();
-                    KeyProp.serializedObject.ApplyModifiedProperties();
-                    parent.CallUpdateColors();
-                    KeyField.tooltip = $"Key: {HashProp.intValue}";
-                    KeyField.RegisterValueChangedCallback(ev =>
-                    {
-                        HashProp.intValue = ev.newValue.Hash();
-                        KeyField.tooltip = $"Key: {HashProp.intValue}";
-                        parent.CallUpdateColors();
-                    });
-                    RegisterContextMenu(KeyField);
-                }));
+                BuildKeyField();
 
-                ValueHeader = new HeaderDrawer(ValueProp, parent.targetBaseType)
+                ValueHeader = new HeaderDrawer(ValueProp, parent.baseType)
                 {
                     style =
                     {
@@ -739,17 +702,21 @@ public class PolymorphEditors
                     ValueHeader.activeToggle.Add(KeyField);
                     ValueHeader.ChangeButton.BringToFront();
                     ValueHeader.text = ValueHeader.text.Replace("Element ", "");
-                    RegisterContextMenu(ValueHeader.activeToggle);
                 });
 
                 return content;
             }
 
-
-            protected override void PostContent()
+            protected override void BuildKeyField()
             {
-                RegisterContextMenu(KeyField);
-                base.PostContent();
+                base.BuildKeyField();
+                KeyField.style.flexBasis = Length.Percent(50);
+                KeyField.style.height = EditorGUIUtility.singleLineHeight - 2;
+                KeyField.style.marginLeft = 0;
+                KeyField.style.marginRight = 2;
+                KeyField.style.marginTop = 0;
+                KeyField.style.marginBottom = 0;
+                KeyField.style.flexGrow = 1f;
             }
 
             protected override void ContextMenu(ContextualMenuPopulateEvent evt)

@@ -301,6 +301,12 @@ namespace SLS.EditorUtilities
             return foldout != null;
         }
 
+        public static void RegisterAttachAndDetach<T>(this T v, EventCallback<EventBase> a) where T : VisualElement
+        {
+            v.RegisterCallback<AttachToPanelEvent>(a);
+            v.RegisterCallback<DetachFromPanelEvent>(a);
+        }
+
     }
 
     public static class Xtensions_VisualElements_StyleBuilders

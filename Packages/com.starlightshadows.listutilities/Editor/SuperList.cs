@@ -30,8 +30,9 @@ namespace SLS.ListUtilities.Editor
                     .Display(false);
                 b.Display(header.Foldout.value);
             });
-            Undo.undoRedoPerformed += UndoRedoPerformed;
-            this.RegisterCallbackOnce<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= UndoRedoPerformed);
+
+            this.RegisterCallback<AttachToPanelEvent>(_ => Undo.undoRedoPerformed += UndoRedoPerformed);
+            this.RegisterCallback<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= UndoRedoPerformed);
         }
 
         /// <summary>
@@ -122,18 +123,18 @@ namespace SLS.ListUtilities.Editor
                         b.style.borderRightColor = Color.clear;
                     }
                     if (!Parent.allowCounterEdit) c.SetEnabled(false);
-                    c.RegisterValueChangedCallback(ev => parent.SetCountCommand(ev.newValue));
+                    c.RegisterValueChangedCallback(ev => parent.DoSetCount(ev.newValue));
                 });
                 Add(Counter);
 
                 ButtonRow = new VisualElement().AddTo(this);
                 ButtonRow.style.flexDirection = FlexDirection.Row;
 
-                AddButton = CreateButton(Parent.AddCommand, "+", Color.lightGreen);
+                AddButton = CreateButton(Parent.AddButton, "+", Color.lightGreen);
                 AddButton.style.Text(20, align: TextAnchor.MiddleCenter).Radius(0, topLeft: 6);
                 AddButton.Display(parent.allowAdd);
 
-                DeleteButton = CreateButton(Parent.RemoveCommand, "-", Color.darkSalmon);
+                DeleteButton = CreateButton(Parent.RemoveButton, "-", Color.darkSalmon);
                 DeleteButton.style.Text(14, TextAnchor.LowerCenter).Radius(0, topRight: 6);
                 DeleteButton.Display(parent.allowDelete);
 
@@ -260,8 +261,9 @@ namespace SLS.ListUtilities.Editor
 
         #region Item Management
 
-        public void AddItem(ListItem item, int insertIndex = -1)
+        public void AddItem(ListItem item = null, int insertIndex = -1)
         {
+            item ??= ItemFactory();
             item.parent = this;
             if (insertIndex == -1)
             {
@@ -326,7 +328,7 @@ namespace SLS.ListUtilities.Editor
         /// Handler invoked when the header add button is pressed. Adds a new array slot and creates an item visual.<br/>
         /// Override this for unique functionality when pressing the + button.
         /// </summary>
-        public virtual void AddCommand()
+        public virtual void DoAdd()
         {
             int newID = Selection.NewItemID;
             ValueFactory(newID, -1);
@@ -334,7 +336,7 @@ namespace SLS.ListUtilities.Editor
             items[newID].Build();
             Selection.Select(newID);
         }
-        public virtual void DuplicateCommand()
+        public virtual void DoDuplicate()
         {
             if (Selection.Count <= 1)
             {
@@ -346,60 +348,42 @@ namespace SLS.ListUtilities.Editor
             }
             else
             {
-                int preCount = Count;
-                int preFirst = Selection.FirstSelected;
-                for (int i = 0; i < Count - 1; i--)
-                    if (Selection[i])
-                    {
-                        ValueFactory(Count - 1, i);
-                        AddItem(ItemFactory(), visCount - 1);
-                        items[i].Selected = false;
-                        items[Count - 1].Build();
-                    }
-                    else if (i >= preCount) Selection[i] = true;
+                List<int> selectedIndices = new();
+                for (int i = 0; i < items.Count; i++)
+                    if (items[i].Selected) selectedIndices.Add(i);
+
+                List<ListItem> duplicates = new();
+                for (int i = selectedIndices.Count - 1; i >= 0; i--)
+                {
+                    int sourceIndex = selectedIndices[i];
+                    int duplicateIndex = sourceIndex + 1;
+                    ValueFactory(duplicateIndex, sourceIndex);
+                    ListItem duplicate = ItemFactory();
+                    AddItem(duplicate, duplicateIndex);
+                    duplicate.Build();
+                    duplicates.Add(duplicate);
+                }
+
+                Selection.Clear();
+                foreach (ListItem duplicate in duplicates)
+                    Selection[duplicate] = true;
             }
         }
         /// <summary>
         /// Handler invoked when the header remove button is pressed. Removes the selected item (or last) from the array and UI. <br/>
         /// Override this for unique functionality when pressing the - button.
         /// </summary>
-        public virtual void RemoveCommand()
+        public virtual void DoRemove(int i, bool updateAfter = true)
         {
-            if (Count == 0) return;
-
-            if (Selection.Count < 1)
-            {
-                ValueFurnace(Count - 1);
-                RemoveItem(visCount - 1);
-            }
-            else if (Selection.Count == 1)
-            {
-                int preFirst = Selection.FirstSelected;
-                ValueFurnace(Selection.FirstSelected);
-                RemoveItem(Selection.FirstSelected);
-                for (int i = preFirst; i < visCount; i++) items[i].Update();
-            }
-            else
-            {
-                bool firstDeleted = false;
-                for (int i = 0; i < Count; i++)
-                {
-                    if (Selection[i])
-                    {
-                        ValueFurnace(i);
-                        RemoveItem(i);
-                        i--;
-                        firstDeleted = true;
-                    }
-                    else if (firstDeleted) items[i].Update();
-                }
-            }
+            ValueFurnace(i);
+            RemoveItem(i);
+            for (int j = i; j < Count; j++) items[j].Update();
         }
         /// <summary>
         /// Handler invoked when the header's counter is changed manually by the user. Resizes the list.
         /// </summary>
         /// <param name="newValue">The new requested size value.</param>
-        public virtual void SetCountCommand(int value)
+        public virtual void DoSetCount(int value)
         {
             if (value == Count) return;
             Selection.Clear();
@@ -415,11 +399,11 @@ namespace SLS.ListUtilities.Editor
             {
                 Selection.Clear();
                 for (int i = 0; i < Count; i++) Selection.Select(i, SelectionOp.Control);
-                RemoveCommand();
+                DoRemove(Count-1);
             }
             header.UpdateCounter();
         }
-        public virtual void ReorderCommand(int index, int destination)
+        public virtual void DoReorder(int index, int destination)
         {
             if (!allowReorder || index < 0 || destination < 0 || index >= visCount || destination > visCount) return;
             bool wasSelected = Selection[index];
@@ -465,6 +449,28 @@ namespace SLS.ListUtilities.Editor
             if (wasSelected) Selection[item] = true;
         }
 
+        public virtual void AddButton() => DoAdd();
+        public virtual void RemoveButton()
+        {
+            if (Selection.Count == 0) Selection.Select(Count - 1);
+
+            if (Selection.Count == 1) DoRemove(Selection.FirstSelected);
+            else
+            {
+                bool firstDeleted = false;
+                for (int i = 0; i < Count; i++)
+                {
+                    if (Selection[i])
+                    {
+                        DoRemove(i, false);
+                        i--;
+                        firstDeleted = true;
+                    }
+                    else if (firstDeleted) items[i].Update();
+                }
+            }
+        }
+
         #region Reordering by Drag
         internal bool ReorderingModeActive = false;
         private ListItem reorderTarget;
@@ -497,20 +503,20 @@ namespace SLS.ListUtilities.Editor
             List<ListItem> selecteds = Selection.Copy();
             int activeDest = targetIndex;
 
-            if (selecteds.Count == 1) ReorderCommand(selecteds[0].Index, targetIndex);
+            if (selecteds.Count == 1) DoReorder(selecteds[0].Index, targetIndex);
             else if (targetIndex == 0)
                 for (int i = 0; i < selecteds.Count; i++)
-                    ReorderCommand(selecteds[i].Index, i);
+                    DoReorder(selecteds[i].Index, i);
             else if (targetIndex == Count)
                 for (int i = 0; i < selecteds.Count; i++)
-                    ReorderCommand(selecteds[i].Index, visCount - 1);
+                    DoReorder(selecteds[i].Index, visCount - 1);
             else
             {
                 ListItem PreTarget = this[targetIndex];
-                ReorderCommand(selecteds[0].Index, targetIndex);
+                DoReorder(selecteds[0].Index, targetIndex);
                 for (int i = 1; i < selecteds.Count; i++)
                 {
-                    ReorderCommand(selecteds[i].Index, selecteds[i - 1].Index + 1);
+                    DoReorder(selecteds[i].Index, selecteds[i - 1].Index + 1);
                 }
             }
         }
@@ -563,7 +569,7 @@ namespace SLS.ListUtilities.Editor
         protected virtual void ClearContextMenu(DropdownMenuAction C)
         {
             Selection.Clear();
-            for (int i = Count - 1; i >= 0; i--) RemoveCommand();
+            for (int i = Count - 1; i >= 0; i--) DoRemove(Count-1);
         }
 
         public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
@@ -621,7 +627,7 @@ namespace SLS.ListUtilities.Editor
             public int FirstSelected { get; private set; } = -1;
             public int LastSelected { get; private set; } = -1;
 
-            public int NewItemID => Count > 0 ? LastSelected : listCount;
+            public int NewItemID => Count > 0 ? LastSelected + 1 : listCount;
 
             public void Select(int target, SelectionOp type = SelectionOp.ForceSingle)
             {

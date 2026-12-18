@@ -10,7 +10,8 @@ using System.Diagnostics;
 
 public class Test : MonoBehaviour, ITestable
 {
-    public Polymorph.Dictionary<PolymorphTest> polys = new(); 
+    public BaseList<Component> polys = new();
+    public GameObject[] stuffs;
 }
 
 

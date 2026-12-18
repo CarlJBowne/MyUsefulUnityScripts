@@ -11,6 +11,7 @@ namespace SLS.ListUtilities
     /// Use <see cref="List{T}"/> instead unless creating new types or if you want the SuperList to be used in editor.
     /// </summary>
     /// <typeparam name="T"></typeparam>
+    [Serializable]
     public class BaseList<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable
     {
         [field: SerializeField]

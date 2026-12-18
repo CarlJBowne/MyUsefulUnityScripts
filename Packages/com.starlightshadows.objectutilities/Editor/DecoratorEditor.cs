@@ -767,9 +767,9 @@ namespace SLS.ObjectUtilities.Editor
 
             public override SLS.ListUtilities.Editor.SuperList.ListItem ItemFactory() => new SuperListItem();
 
-            public override void AddCommand()
+            public override void DoAdd()
             {
-                base.AddCommand();
+                base.DoAdd();
                 ((SuperListItem)items[items.Count - 1]).OpenPicker(worldBound);
             }
 

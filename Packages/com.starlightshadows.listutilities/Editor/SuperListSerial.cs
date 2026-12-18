@@ -62,6 +62,7 @@ namespace SLS.ListUtilities.Editor
                 throw new InvalidDataException("The Property ultimately focused on by a SuperList needs to be... A LIST");
             property = listProperty;
             this.fieldInfo = fieldInfo;
+            ValueType = DefineType();
             AssertProperties(property);
             this.Bind(property.serializedObject);
         }
@@ -83,6 +84,8 @@ namespace SLS.ListUtilities.Editor
         /// </summary>
         public SerializedProperty property { get; protected set; }
         public FieldInfo fieldInfo { get; protected set; }
+        public Type ValueType { get; protected set; }
+        public virtual Type DefineType() => fieldInfo.FieldType.GetGenericArguments()[0];
         new public ListItem this[int i] => items[i] as ListItem;
         public override SuperList.ListItem ItemFactory() => new ListItem();
         public override int Count => property.arraySize;
@@ -143,21 +146,23 @@ namespace SLS.ListUtilities.Editor
 
         public Button GetButton { get; protected set; }
 
-        public virtual bool allowGetButton => property.serializedObject.targetObject is Component && (typeof(Component).IsAssignableFrom(Type.GetType(property.arrayElementType)) || typeof(GameObject).IsAssignableFrom(Type.GetType(property.arrayElementType)));
+        public virtual bool allowGetButton => property.serializedObject.targetObject is Component &&
+            (typeof(Component).IsAssignableFrom(ValueType) || ValueType == typeof(GameObject));
+
 
         public virtual void EstablishGetButton()
         {
-            GetButton = header.CreateButton(GetButtonFunction, "G", Color.blueViolet);
+            GetButton = header.CreateButton(GetButtonFunction, "G", Color.cornflowerBlue);
+            GetButton.style.borderTopRightRadius = 0;
             header.DeleteButton.BringToFront();
             GetButton.Display(allowGetButton);
         }
         public virtual void GetButtonFunction()
         {
             Selection.Clear();
-            Type targetType = Type.GetType(property.arrayElementType);
             if (property.serializedObject.targetObject is not Component C) return;
-            if (targetType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);
-            else foreach (Component item in C.GetComponentsInChildren(targetType)) Apply(item);
+            if (ValueType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);
+            else foreach (Component item in C.GetComponentsInChildren(ValueType)) Apply(item);
             void Apply(UnityEngine.Object value)
             {
                 int newID = Selection.NewItemID;

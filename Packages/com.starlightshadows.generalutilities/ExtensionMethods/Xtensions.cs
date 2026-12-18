@@ -316,6 +316,12 @@ public static class Xtensions_Types
         return default;
     }
 
+    public static bool IsUnityObjectType(this Type t) => typeof(UnityEngine.Object).IsAssignableFrom(t);
+    public static bool IsComponentType(this Type t) => typeof(Component).IsAssignableFrom(t);
+    public static bool IsScriptableObjectType(this Type t) => typeof(ScriptableObject).IsAssignableFrom(t);
+    public static bool IsSceneObjectType(this Type t) => typeof(Component).IsAssignableFrom(t) || t == typeof(GameObject);
+    public static bool IsGameObject(this Type t) => t == typeof(GameObject);
+
     public static PropertyInfo GetFrontingProperty(this FieldInfo f)
     {
         return f.Name.EndsWith(">k__BackingField")
