@@ -1,0 +1,673 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using SLS.Singletons;
+using UnityEngine;
+using UnityEngine.UIElements;
+#if ADDRESSABLES_INSTALLED
+using UnityEngine.AddressableAssets;
+#endif
+
+namespace SLS.ObjectUtilities
+{
+    /// <summary>
+    /// A "Wizard", for lack of a better term, for getting <see cref="UnityEngine.Object"/>s of various types in various contexts.
+    /// </summary>
+    public class GetterWizard
+    {
+        #region Data
+        /// <summary>
+        /// The target type trying to be acquired.
+        /// </summary>
+        public Type TargetType;
+
+        /// <summary>
+        /// Whether this Wizard is meant for <see cref="ScriptableObject"/> context or not.
+        /// </summary>
+        public bool IsAssetContext;
+
+        public string OverrideFull
+        {
+            get => OverrideString;
+            set
+            {
+                if (value.Contains("method:"))
+                {
+                    OverrideString = value.Replace("method:", "");
+                    OverrideType = GetOverrides.Method;
+                    return;
+                }
+                if (value.Contains("child:"))
+                {
+                    OverrideString = value.Replace("child:", "");
+                    OverrideType = GetOverrides.Child;
+                    return;
+                }
+                if (value.Contains("search:"))
+                {
+                    OverrideString = value.Replace("search:", "");
+                    OverrideType = GetOverrides.Search;
+                    return;
+                }
+                if (value.Contains("resources:"))
+                {
+                    OverrideString = value.Replace("resources:", "");
+                    OverrideType = GetOverrides.Resource;
+                    return;
+                }
+                #if ADDRESSABLES_INSTALLED
+                if (value.Contains("addressable:"))
+                {
+                    OverrideString = value.Replace("addressable:", "");
+                    OverrideType = GetOverrides.Addressable;
+                    return;
+                }
+#endif
+                if (value.Contains("project:"))
+                {
+                    OverrideString = value.Replace("project:", "");
+                    OverrideType = GetOverrides.Project;
+                    return;
+                }
+                throw new Exception("Invalid Override Definition");
+            }
+        }
+        public string OverrideString;
+        public GetOverrides OverrideType;
+        public bool TargetIsAsset => TargetType != null && (TargetType.IsAssignableTo<ScriptableObject>() || TargetType.IsAssignableTo<Prefab>());
+        public bool TargetIsInterface => TargetType != null && (TargetType.IsInterface || 
+            (TargetType.IsAssignableTo(typeof(Prefab<>)) && TargetType.GetGenericArguments(typeof(Prefab<>))[0].IsInterface));
+        public bool TargetIsPrefab => TargetType != null && TargetType.IsAssignableTo<Prefab>();
+        public bool HasOverride => OverrideType != GetOverrides.Default;
+        public bool IsGlobalAsset => TargetType.IsAssignableTo(typeof(GlobalAsset<>));
+
+        /// <summary>
+        /// Returns: Whether this Wizard is valid for use in the current context
+        /// </summary>
+        public bool Valid
+        {
+            get
+            {
+                if (TargetType == null || (!TargetType.IsAssignableTo<UnityEngine.Object>() && !TargetType.IsAssignableTo<Prefab>() && !TargetType.IsInterface)) return false;
+
+                if (IsGlobalAsset) return true;
+
+                if (OverrideType == GetOverrides.Method) return true;
+
+                if (OverrideType == GetOverrides.Project)
+                {
+#if UNITY_EDITOR
+                    if (Application.isPlaying) return false;
+#else
+                    return false;
+#endif
+                }
+
+                if (IsAssetContext && !TargetIsAsset && !TargetIsInterface) return false;
+                if (OverrideType == GetOverrides.Child && (IsAssetContext || TargetIsAsset)) return false;
+
+                if (!TargetIsAsset && !TargetIsInterface &&
+                    (OverrideType == GetOverrides.Project || OverrideType == GetOverrides.Resource
+#if ADDRESSABLES_INSTALLED
+                    || OverrideType == GetOverrides.Addressable
+#endif
+                    )) return false;
+
+                return true;
+            }
+        }
+
+#endregion
+
+        #region Construction
+        public GetterWizard() { }
+        public GetterWizard(Type targetType) => TargetType = targetType;
+        public static GetterWizard New<T>() => new(typeof(T));
+        public static GetterWizard NewSceneObject<T>() where T : UnityEngine.Object => new(typeof(T));
+        public static GetterWizard NewAsset<T>() => new(typeof(T));
+        public static GetterWizard NewInterface<T>() => new(typeof(T));
+        public static GetterWizard NewPrefab<T>() where T : Prefab => new(typeof(T));
+        public GetterWizard Override(string value)
+        {
+            OverrideFull = value;
+            return this;
+        }
+        public GetterWizard Override(GetOverrides type, string value)
+        {
+            OverrideType = type;
+            OverrideString = value;
+            return this;
+        }
+        public GetterWizard AssetContext(bool value = true)
+        {
+            IsAssetContext = value;
+            return this;
+        }
+        #endregion
+
+        #region Usage
+
+        public bool Get(Component context, out UnityEngine.Object result)
+        {
+            if (IsAssetContext) throw new InvalidOperationException();
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            Type findType = FindType;
+
+            if (OverrideType == GetOverrides.Method)
+            {
+                result = InvokeMethod(context, findType);
+                return result != null;
+            }
+
+            if (OverrideType == GetOverrides.Default)
+            {
+                if (IsGlobalAsset && TryGetGlobalAsset(out result)) return result != null;
+
+                if (TargetIsInterface)
+                {
+                    result = context.GetComponent(findType);
+                    if (result != null) return true;
+                    result = FindInterfaceInChildren(context.transform, findType);
+                    if (result != null) return true;
+                    result = FindFirstLoaded(findType, null);
+                    return result != null;
+                }
+                if (TargetIsAsset)
+                {
+                    result = FindFirstLoaded(findType, null);
+                    return result != null;
+                }
+                result = GetFromGameObject(context.gameObject, findType);
+                return result != null;
+            }
+
+            switch (OverrideType)
+            {
+                case GetOverrides.Child:
+                    result = TargetIsAsset ? null : GetFromGameObject(FindChild(context.transform, OverrideString), findType);
+                    break;
+                case GetOverrides.Search:
+                    result = FindFirstLoaded(findType, OverrideString);
+                    break;
+                case GetOverrides.Resource:
+                    result = LoadResource(findType);
+                    break;
+#if ADDRESSABLES_INSTALLED
+                case GetOverrides.Addressable:
+                    result = LoadAddressable(findType);
+                    break;
+#endif
+                case GetOverrides.Project:
+#if UNITY_EDITOR
+                    result = Application.isPlaying ? null : LoadProjectAsset(findType, OverrideString);
+#else
+                    result = null;
+#endif
+                    break;
+                default:
+                    result = null;
+                    break;
+            }
+            return result != null;
+        }
+
+        public bool Get(Component context, out List<UnityEngine.Object> result)
+        {
+            if (IsAssetContext) throw new InvalidOperationException();
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            Type findType = FindType;
+            result = new List<UnityEngine.Object>();
+
+            if (OverrideType == GetOverrides.Method)
+            {
+                AddMethodResults(result, InvokeMethodRaw(context), findType);
+                return result.Count > 0;
+            }
+
+            if (OverrideType == GetOverrides.Default)
+            {
+                if (IsGlobalAsset && TryGetGlobalAsset(out UnityEngine.Object globalAsset))
+                {
+                    result.Add(globalAsset);
+                    return true;
+                }
+                if (TargetIsInterface || TargetIsAsset)
+                    AddLoadedObjects(result, findType, null);
+                else
+                    AddComponentsInChildren(result, context.gameObject, findType);
+                return result.Count > 0;
+            }
+
+            switch (OverrideType)
+            {
+                case GetOverrides.Child:
+                    if (!TargetIsAsset)
+                        AddComponentsInChildren(result, FindChild(context.transform, OverrideString), findType);
+                    break;
+                case GetOverrides.Search:
+                    AddLoadedObjects(result, findType, OverrideString);
+                    break;
+                case GetOverrides.Resource:
+                    AddResourceAssets(result, findType);
+                    break;
+#if ADDRESSABLES_INSTALLED
+                case GetOverrides.Addressable:
+                    AddAddressableAssets(result, findType);
+                    break;
+#endif
+                case GetOverrides.Project:
+#if UNITY_EDITOR
+                    if (!Application.isPlaying) AddProjectAssets(result, findType, OverrideString);
+#endif
+                    break;
+            }
+            return result.Count > 0;
+        }
+
+        public bool Get(ScriptableObject context, out UnityEngine.Object result)
+        {
+            if (!IsAssetContext) throw new InvalidOperationException();
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            Type findType = FindType;
+
+            if (OverrideType == GetOverrides.Method)
+            {
+                result = InvokeMethod(context, findType);
+                return result != null;
+            }
+
+            if (OverrideType == GetOverrides.Default)
+            {
+                if (IsGlobalAsset && TryGetGlobalAsset(out result)) return result != null;
+                if (TargetIsInterface && findType.IsInstanceOfType(context))
+                {
+                    result = context;
+                    return true;
+                }
+                result = FindFirstLoaded(findType, null);
+                return result != null;
+            }
+
+            switch (OverrideType)
+            {
+                case GetOverrides.Search:
+                    result = FindFirstLoaded(findType, OverrideString);
+                    break;
+                case GetOverrides.Resource:
+                    result = LoadResource(findType);
+                    break;
+#if ADDRESSABLES_INSTALLED
+                case GetOverrides.Addressable:
+                    result = LoadAddressable(findType);
+                    break;
+#endif
+                case GetOverrides.Project:
+#if UNITY_EDITOR
+                    result = Application.isPlaying ? null : LoadProjectAsset(findType, OverrideString);
+#else
+                    result = null;
+#endif
+                    break;
+                default:
+                    result = null;
+                    break;
+            }
+            return result != null;
+        }
+
+        public bool Get(ScriptableObject context, out List<UnityEngine.Object> result)
+        {
+            if (!IsAssetContext) throw new InvalidOperationException();
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            Type findType = FindType;
+            result = new List<UnityEngine.Object>();
+
+            if (OverrideType == GetOverrides.Method)
+            {
+                AddMethodResults(result, InvokeMethodRaw(context), findType);
+                return result.Count > 0;
+            }
+
+            if (OverrideType == GetOverrides.Default)
+            {
+                if (IsGlobalAsset && TryGetGlobalAsset(out UnityEngine.Object globalAsset))
+                    result.Add(globalAsset);
+                else
+                    AddLoadedObjects(result, findType, null);
+                return result.Count > 0;
+            }
+
+            switch (OverrideType)
+            {
+                case GetOverrides.Search:
+                    AddLoadedObjects(result, findType, OverrideString);
+                    break;
+                case GetOverrides.Resource:
+                    AddResourceAssets(result, findType);
+                    break;
+#if ADDRESSABLES_INSTALLED
+                case GetOverrides.Addressable:
+                    AddAddressableAssets(result, findType);
+                    break;
+#endif
+                case GetOverrides.Project:
+#if UNITY_EDITOR
+                    if (!Application.isPlaying) AddProjectAssets(result, findType, OverrideString);
+#endif
+                    break;
+            }
+            return result.Count > 0;
+        }
+
+        Type FindType
+        {
+            get
+            {
+                if (TargetType == null) throw new InvalidOperationException("TargetType must be set before using the GetterWizard.");
+                return TargetIsPrefab ? typeof(GameObject) : TargetType;
+            }
+        }
+
+        UnityEngine.Object GetFromGameObject(GameObject target, Type findType)
+        {
+            if (target == null) return null;
+            if (findType == typeof(GameObject)) return target;
+            return target.GetComponent(findType);
+        }
+
+        GameObject FindChild(Transform root, string path)
+        {
+            if (root == null) return null;
+            if (string.IsNullOrEmpty(path)) return root.gameObject;
+            Transform child = root.Find(path);
+            return child == null ? null : child.gameObject;
+        }
+
+        UnityEngine.Object FindInterfaceInChildren(Transform root, Type findType)
+        {
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform child = root.GetChild(i);
+                UnityEngine.Object found = child.GetComponent(findType);
+                if (found != null) return found;
+                found = FindInterfaceInChildren(child, findType);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        UnityEngine.Object FindFirstLoaded(Type findType, string exactName)
+        {
+#if UNITY_EDITOR
+            if (TargetIsPrefab) return FindFirstPrefabAsset(exactName);
+#endif
+            if (exactName == null && !findType.IsInterface && typeof(ScriptableObject).IsAssignableFrom(findType))
+                return ScriptableObject.FindFirstObjectByType(findType);
+
+            UnityEngine.Object[] loaded = Resources.FindObjectsOfTypeAll<UnityEngine.Object>();
+            foreach (UnityEngine.Object candidate in loaded)
+                if (Matches(candidate, findType, exactName)) return candidate;
+            return null;
+        }
+
+#if UNITY_EDITOR
+        static string[] prefabAssetGuids;
+
+        [UnityEditor.InitializeOnLoadMethod]
+        static void SubscribeToProjectChanges()
+        {
+            UnityEditor.EditorApplication.projectChanged -= InvalidatePrefabAssetGuids;
+            UnityEditor.EditorApplication.projectChanged += InvalidatePrefabAssetGuids;
+        }
+
+        static void InvalidatePrefabAssetGuids() => prefabAssetGuids = null;
+
+        static string[] GetPrefabAssetGuids()
+        {
+            if (prefabAssetGuids == null)
+                prefabAssetGuids = UnityEditor.AssetDatabase.FindAssets("t:Prefab");
+            return prefabAssetGuids;
+        }
+
+        UnityEngine.Object FindFirstPrefabAsset(string exactName)
+        {
+            foreach (string guid in GetPrefabAssetGuids())
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                GameObject prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (Matches(prefab, typeof(GameObject), exactName)) return prefab;
+            }
+            return null;
+        }
+#endif
+
+        void AddLoadedObjects(List<UnityEngine.Object> results, Type findType, string exactName)
+        {
+#if UNITY_EDITOR
+            if (TargetIsPrefab)
+            {
+                foreach (string guid in GetPrefabAssetGuids())
+                {
+                    string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                    GameObject prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    if (Matches(prefab, findType, exactName)) results.Add(prefab);
+                }
+                return;
+            }
+#endif
+            UnityEngine.Object[] loaded = findType.IsInterface
+                ? Resources.FindObjectsOfTypeAll<UnityEngine.Object>()
+                : Resources.FindObjectsOfTypeAll(findType);
+            foreach (UnityEngine.Object candidate in loaded)
+                if (Matches(candidate, findType, exactName)) results.Add(candidate);
+        }
+
+        bool Matches(UnityEngine.Object candidate, Type findType, string exactName)
+        {
+            if (candidate == null || !findType.IsInstanceOfType(candidate)) return false;
+            if (TargetIsPrefab)
+            {
+                if (!(candidate is GameObject gameObject)) return false;
+#if UNITY_EDITOR
+                if (!UnityEditor.PrefabUtility.IsPartOfPrefabAsset(gameObject)) return false;
+#else
+                if (gameObject.scene.IsValid()) return false;
+#endif
+            }
+            return exactName == null || candidate.name == exactName;
+        }
+
+        void AddComponentsInChildren(List<UnityEngine.Object> results, GameObject target, Type findType)
+        {
+            if (target == null) return;
+            if (findType == typeof(GameObject))
+            {
+                foreach (Transform child in target.GetComponentsInChildren<Transform>())
+                    results.Add(child.gameObject);
+                return;
+            }
+            foreach (Component component in target.GetComponentsInChildren(findType))
+                if (component != null) results.Add(component);
+        }
+
+        UnityEngine.Object LoadResource(Type findType)
+        {
+            if (findType.IsInterface || typeof(Component).IsAssignableFrom(findType))
+                return ResolveAsset(Resources.Load(OverrideString), findType);
+            return Resources.Load(OverrideString, findType);
+        }
+
+        void AddResourceAssets(List<UnityEngine.Object> results, Type findType)
+        {
+            foreach (UnityEngine.Object asset in Resources.LoadAll(OverrideString ?? string.Empty))
+                AddAsset(results, asset, findType);
+        }
+
+        UnityEngine.Object ResolveAsset(UnityEngine.Object asset, Type findType)
+        {
+            if (asset is GameObject gameObject && (findType.IsInterface || typeof(Component).IsAssignableFrom(findType)))
+                asset = gameObject.GetComponent(findType);
+            return Matches(asset, findType, null) ? asset : null;
+        }
+
+        void AddAsset(List<UnityEngine.Object> results, UnityEngine.Object asset, Type findType)
+        {
+            if (asset is GameObject gameObject && (findType.IsInterface || typeof(Component).IsAssignableFrom(findType)))
+            {
+                foreach (Component component in gameObject.GetComponents(findType))
+                    if (component != null) results.Add(component);
+                return;
+            }
+            if (Matches(asset, findType, null)) results.Add(asset);
+        }
+
+        #if UNITY_EDITOR
+        UnityEngine.Object LoadProjectAsset(Type findType, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (TargetIsPrefab)
+                return ResolveAsset(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path), findType);
+            if (findType.IsInterface || typeof(Component).IsAssignableFrom(findType))
+                return ResolveAsset(UnityEditor.AssetDatabase.LoadMainAssetAtPath(path), findType);
+            return UnityEditor.AssetDatabase.LoadAssetAtPath(path, findType);
+        }
+
+        void AddProjectAssets(List<UnityEngine.Object> results, Type findType, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            if (UnityEditor.AssetDatabase.IsValidFolder(path))
+            {
+                foreach (string guid in UnityEditor.AssetDatabase.FindAssets(string.Empty, new[] { path }))
+                    AddProjectAssetsAtPath(results, findType, UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+            }
+            else
+            {
+                AddProjectAssetsAtPath(results, findType, path);
+            }
+        }
+
+        void AddProjectAssetsAtPath(List<UnityEngine.Object> results, Type findType, string path)
+        {
+            foreach (UnityEngine.Object asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path))
+                AddAsset(results, asset, findType);
+        }
+#endif
+
+#if ADDRESSABLES_INSTALLED
+        UnityEngine.Object LoadAddressable(Type findType)
+        {
+            object loaded = InvokeAddressables("LoadAssetAsync", new object[] { OverrideString });
+            return ResolveAsset(loaded as UnityEngine.Object, findType);
+        }
+
+        void AddAddressableAssets(List<UnityEngine.Object> results, Type findType)
+        {
+            object loaded = InvokeAddressables("LoadAssetsAsync", new object[] { OverrideString, null });
+            if (loaded is IEnumerable assets)
+                foreach (object asset in assets) AddAsset(results, asset as UnityEngine.Object, findType);
+        }
+
+        object InvokeAddressables(string methodName, object[] arguments)
+        {
+            Type addressablesType = null;
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                addressablesType = assembly.GetType("UnityEngine.AddressableAssets.Addressables");
+                if (addressablesType != null) break;
+            }
+            if (addressablesType == null) return null;
+
+            foreach (MethodInfo method in addressablesType.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (!method.IsGenericMethodDefinition || method.Name != methodName) continue;
+                ParameterInfo[] parameters = method.GetParameters();
+                if (parameters.Length != arguments.Length || parameters[0].ParameterType != typeof(object)) continue;
+
+                object handle = method.MakeGenericMethod(typeof(UnityEngine.Object)).Invoke(null, arguments);
+                if (handle == null) return null;
+                handle.GetType().GetMethod("WaitForCompletion", Type.EmptyTypes)?.Invoke(handle, null);
+                return handle.GetType().GetProperty("Result")?.GetValue(handle);
+            }
+            return null;
+        }
+#endif
+
+        UnityEngine.Object InvokeMethod(UnityEngine.Object context, Type findType)
+        {
+            return ResolveAsset(InvokeMethodRaw(context) as UnityEngine.Object, findType);
+        }
+
+        object InvokeMethodRaw(UnityEngine.Object context)
+        {
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
+            MethodInfo method = context.GetType().GetMethod(OverrideString, flags, null, Type.EmptyTypes, null);
+            return method?.Invoke(context, null);
+        }
+
+        void AddMethodResults(List<UnityEngine.Object> results, object value, Type findType)
+        {
+            if (value is IEnumerable items && !(value is UnityEngine.Object))
+            {
+                foreach (object item in items) AddAsset(results, item as UnityEngine.Object, findType);
+            }
+            else
+            {
+                AddAsset(results, value as UnityEngine.Object, findType);
+            }
+        }
+
+        bool TryGetGlobalAsset(out UnityEngine.Object result)
+        {
+            result = null;
+            Type globalAssetType = TargetType;
+            while (globalAssetType != null && (!globalAssetType.IsGenericType || globalAssetType.GetGenericTypeDefinition() != typeof(GlobalAsset<>)))
+                globalAssetType = globalAssetType.BaseType;
+            if (globalAssetType == null) return false;
+
+            PropertyInfo property = globalAssetType.GetProperty("Get", BindingFlags.Public | BindingFlags.Static);
+            result = property?.GetValue(null) as UnityEngine.Object;
+            return result != null;
+        }
+
+        #endregion
+    }
+    public enum GetOverrides
+    {
+        /// <summary>
+        /// Runs the default operation based on the TargetType, the context, and whether it's multiple or single.
+        /// Component Context + Component Type + Single = GetComponent self.
+        /// Component Context + Component Type + Multiple = GetComponentsInChildren.
+        /// Component Context + Asset Type + Either = Get already loaded in memory
+        /// Asset Context = Get already loaded in Memory
+        /// </summary>
+        Default,
+        /// <summary>
+        /// A custom method. Always considered valid, but makes developers responsible.
+        /// </summary>
+        Method,
+        /// <summary>
+        /// Searches a path in the Component context's GameObject's progeny. Obviously only valid in Component context.
+        /// </summary>
+        Child,
+        /// <summary>
+        /// Searches for the first applicable item in context with an exact name.
+        /// </summary>
+        Search,
+        /// <summary>
+        /// Searches a path in the Resources folder.
+        /// </summary>
+        Resource,
+#if ADDRESSABLES_INSTALLED
+            /// <summary>
+            /// Searches a path using the Addressables system. May or may not be installed.
+            /// </summary>
+            Addressable,
+#endif
+        /// <summary>
+        /// Searches a full project path; invalid while playing as builds do not have access.
+        /// </summary>
+        Project,
+    }
+
+}
