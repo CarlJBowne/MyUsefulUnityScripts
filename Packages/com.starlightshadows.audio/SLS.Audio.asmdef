@@ -1,0 +1,19 @@
+{
+    "name": "SLS.Audio",
+    "rootNamespace": "",
+    "references": [
+        "GUID:a769e02df78665d46a5cdcae4de975d9",
+        "GUID:8f76b837395b43a45b6855ea8daa998b",
+        "GUID:5da6ef10f301323468b00d008826c9b1",
+        "GUID:6d063cf7280b1f542885dd7f4e6f8951"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

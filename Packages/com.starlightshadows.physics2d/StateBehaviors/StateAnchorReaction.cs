@@ -15,7 +15,7 @@ namespace SLS.Physics2D.States
         public UltEvent onStick;
         public bool onlyOnNewlyAnchored;
 
-        List<EventTicket> events = new();
+        List<EventTicket> events = new(); 
         protected override void OnAwake()
         {
             if (onAnchor.HasCalls || onLand.HasCalls || onStick.HasCalls) events.Add(Body.Anchor.SubscribeOnAnchor(OnAnchor, false));

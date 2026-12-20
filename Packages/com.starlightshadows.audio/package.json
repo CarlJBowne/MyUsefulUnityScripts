@@ -1,0 +1,6 @@
+{
+  "name": "com.starlightshadows.audio",
+  "version": "1.0.0",
+  "displayName": "SLS - Audio Suite",
+  "description": "A Utilities Library for more advanced Audio functionality when using Unity's Built-in audio systems.\nURL: \nhttps://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.audio"
+}

@@ -5,7 +5,8 @@
         "SLS.StateMachineUltimate",
         "SLS.Physics2D",
         "SLS.GeneralUtilities",
-        "Kybernetik.UltEvents"
+        "Kybernetik.UltEvents",
+        "SLS.Events"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

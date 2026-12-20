@@ -9,8 +9,8 @@
   <Project Path="SLS.StateMachineUltimate.csproj" />
   <Project Path="Kybernetik.UltEvents.Editor.csproj" />
   <Project Path="EditorAttributes.csproj" />
-  <Project Path="SLS.Packaging.csproj" />
   <Project Path="SLS.AssetUtilties.csproj" />
+  <Project Path="SLS.Packaging.csproj" />
   <Project Path="SLS.ListUtilities.Editor.csproj" />
   <Project Path="Kybernetik.UltEvents.csproj" />
   <Project Path="SLS.EditorUtilities.csproj" />
@@ -23,8 +23,10 @@
   <Project Path="BetterHierarchyDemoScripts.csproj" />
   <Project Path="Deprecated.csproj" />
   <Project Path="SLS.ListUtilities.csproj" />
+  <Project Path="SLS.Events.csproj" />
   <Project Path="SLS.MenuCore.csproj" />
   <Project Path="SLS.Physics2D.States.csproj" />
+  <Project Path="SLS.Audio.csproj" />
   <Project Path="SLS.Physics3D.Editor.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
 </Solution>

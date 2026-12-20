@@ -20,8 +20,26 @@
         "com.starlightshadows.listutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.listutilities#v1.0.0"
       }
     },
+    "com.starlightshadows.audio": {
+      "version": "file:com.starlightshadows.audio",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
+    "com.starlightshadows.dialoguecore": {
+      "version": "file:com.starlightshadows.dialoguecore",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.starlightshadows.editorutilities": {
       "version": "file:com.starlightshadows.editorutilities",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
+    "com.starlightshadows.events": {
+      "version": "file:com.starlightshadows.events",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}
@@ -71,7 +89,7 @@
       "dependencies": {}
     },
     "com.starlightshadows.statemachineultimate": {
-      "version": "file:com.starlightshadows.statemachineh",
+      "version": "file:com.starlightshadows.statemachine",
       "depth": 0,
       "source": "embedded",
       "dependencies": {

@@ -1,0 +1,17 @@
+{
+    "name": "SLS.Events",
+    "rootNamespace": "",
+    "references": [
+        "Kybernetik.UltEvents",
+        "SLS.GeneralUtilities"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -4,7 +4,8 @@
     "references": [
         "SLS.GeneralUtilities",
         "SLS.EditorUtilities",
-        "SLS.ObjectUtilities"
+        "SLS.ObjectUtilities",
+        "SLS.Events"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
