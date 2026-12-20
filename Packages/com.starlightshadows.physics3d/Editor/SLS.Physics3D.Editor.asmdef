@@ -5,8 +5,6 @@
         "SLS.Physics3D",
         "SLS.GeneralUtilities",
         "SLS.EditorUtilities",
-        "SLS.Polymorphs",
-        "SLS.TimeUtilities",
         "SLS.ObjectUtilities",
         "SLS.ObjectUtilities.Editor"
     ],

@@ -2,7 +2,7 @@
 using SLS.Singletons;
 using SLS.ListUtilities;
 
-public class GlobalAudioCaller : MonoBehaviour
+public class GlobalAudioCaller : MonoBehaviour 
 {
     private static Singleton<GlobalAudioCaller> S;
 

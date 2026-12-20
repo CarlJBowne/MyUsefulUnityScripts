@@ -3,7 +3,7 @@
     "rootNamespace": "SLS.SaveFileCore",
     "references": [
         "SLS.GeneralUtilities",
-        "SLS.Polymorphs",
+        "SLS.ObjectUtilities",
         "SLS.ListUtilities"
     ],
     "includePlatforms": [],

@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using SLS.GeneralUtilities.Events;
 using SLS.ListUtilities;
-using static SLS.SaveFileCore.Flag;
 
 
 
@@ -16,6 +15,7 @@ using UnityEditor;
 #endif
 
 #if SLS_POLYMORPHS
+using static SLS.SaveFileCore.Flag;
 namespace SLS.SaveFileCore
 {
     /// <summary>Base class for typed, serializable values that can be stored in a flag collection.</summary>

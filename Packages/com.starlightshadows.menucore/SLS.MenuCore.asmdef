@@ -3,8 +3,7 @@
     "rootNamespace": "SLS.MenuCore",
     "references": [
         "Unity.TextMeshPro",
-        "SLS.TimeUtilities",
-        "SLS.Singletons",
+        "SLS.GeneralUtilities",
         "SLS.AssetUtilties",
         "Kybernetik.UltEvents"
     ],

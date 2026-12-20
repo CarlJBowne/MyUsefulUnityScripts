@@ -2,10 +2,8 @@
     "name": "SLS.ObjectUtilities.Editor",
     "rootNamespace": "SLS.ObjectUtilities.Editor",
     "references": [
-        "SLS.Singletons",
-        "Unity.VisualScripting.Core",
         "SLS.GeneralUtilities",
-        "SLS.TimeUtilities",
+        "Unity.VisualScripting.Core",
         "SLS.EditorUtilities",
         "SLS.ListUtilities",
         "SLS.ListUtilities.Editor",

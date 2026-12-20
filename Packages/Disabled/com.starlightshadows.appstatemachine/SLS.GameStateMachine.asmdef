@@ -2,13 +2,13 @@
     "name": "SLS.AppStateMachine",
     "rootNamespace": "SLS.AppStateMachine",
     "references": [
-        "SLS.Polymorphs",
+        "SLS.ObjectUtilities",
         "SLS.ListUtilities",
         "Kybernetik.UltEvents",
         "SLS.AssetUtilties",
-        "SLS.Singletons",
         "SLS.GeneralUtilities",
-        "SLS.TimeUtilities"
+        "SLS.GeneralUtilities",
+        "SLS.GeneralUtilities"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

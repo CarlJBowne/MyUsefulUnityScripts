@@ -12,19 +12,11 @@
       "source": "embedded",
       "dependencies": {}
     },
-    "com.starlightshadows.appstatemachine": {
-      "version": "file:com.starlightshadows.appstatemachine",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
     "com.starlightshadows.assetutilities": {
       "version": "file:com.starlightshadows.assetutilities",
       "depth": 0,
       "source": "embedded",
       "dependencies": {
-        "com.starlightshadows.singletons": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.singletons#v1.0.0",
-        "com.starlightshadows.timeutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.timeutilities#v1.0.0",
         "com.starlightshadows.listutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.listutilities#v1.0.0"
       }
     },
@@ -57,7 +49,6 @@
       "depth": 0,
       "source": "embedded",
       "dependencies": {
-        "com.starlightshadows.singletons": "https://github.com/CarlJBowne/MyUsefulUnityScripts?path=/Packages/com.starlightshadows.singletons#v1.0.0",
         "com.unity.visualscripting": "1.8.0"
       }
     },
@@ -73,20 +64,8 @@
       "source": "embedded",
       "dependencies": {}
     },
-    "com.starlightshadows.polymorphs": {
-      "version": "file:com.starlightshadows.polymorphs",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
     "com.starlightshadows.savefilecore": {
       "version": "file:com.starlightshadows.savefilecore",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
-    "com.starlightshadows.singletons": {
-      "version": "file:com.starlightshadows.singletons",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}
@@ -99,12 +78,6 @@
         "com.starlightshadows.listutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.listutilities#v1.0.0",
         "com.starlightshadows.editorutilities": "https://github.com/CarlJBowne/MyUsefulUnityScripts.git?path=/Packages/com.starlightshadows.editorutilities#v1.0.0"
       }
-    },
-    "com.starlightshadows.timeutilities": {
-      "version": "file:com.starlightshadows.timeutilities",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
     },
     "com.unity.addressables": {
       "version": "2.7.2",
