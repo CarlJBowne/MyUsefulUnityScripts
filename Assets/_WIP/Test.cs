@@ -3,15 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using SLS.ListUtilities;
 using System.Diagnostics;
-//using SLS.ObjectUtilities;
+using SLS.ObjectUtilities;
 
 #if UNITY_EDITOR
 #endif
 
 public class Test : MonoBehaviour, ITestable
 {
-    public BaseList<Component> polys = new();
-    public GameObject[] stuffs;
+    public Interface<ITestable, ObjectWrapping.Asset> value;
 }
 
 

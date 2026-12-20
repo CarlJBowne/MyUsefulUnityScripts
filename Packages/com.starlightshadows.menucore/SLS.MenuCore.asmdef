@@ -5,7 +5,8 @@
         "Unity.TextMeshPro",
         "SLS.GeneralUtilities",
         "SLS.AssetUtilties",
-        "Kybernetik.UltEvents"
+        "Kybernetik.UltEvents",
+        "SLS.ObjectUtilities"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

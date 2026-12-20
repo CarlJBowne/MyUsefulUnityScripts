@@ -701,18 +701,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 249b7e0ce359da9458721074d0d3420e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Test
-  gos:
-    <serializedKeys>k__BackingField:
-    - 1
-    - 2
-    - 3
-    - 4
-    <serializedValues>k__BackingField:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    <serializedHashes>k__BackingField: 
+  value:
+    serializedObject: {fileID: 7113960556584050527, guid: 7e7b7bce86e462a44b3f5bcdf10079ee, type: 3}
 --- !u!1 &1612807757
 GameObject:
   m_ObjectHideFlags: 0

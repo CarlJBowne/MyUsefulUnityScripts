@@ -5,6 +5,8 @@ using System.Reflection;
 using SLS.Singletons;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SLS.ObjectUtilities;
+
 #if ADDRESSABLES_INSTALLED
 using UnityEngine.AddressableAssets;
 #endif

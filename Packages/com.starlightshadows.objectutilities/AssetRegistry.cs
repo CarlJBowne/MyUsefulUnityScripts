@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SLS.ListUtilities;
-using SLS.Singletons;
+using SLS.ObjectUtilities;
 using UnityEngine;
 
 [DefaultExecutionOrder(-160)]

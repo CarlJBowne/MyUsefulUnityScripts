@@ -12,13 +12,14 @@ using UnityEngine.UIElements;
 using static SLS.ListUtilities.Editor.SerializedDictionaryPropDrawer;
 using static SLS.ObjectUtilities.Editor.ComponentDecoratorEditor;
 
+
 namespace SLS.ObjectUtilities.Editor
 {
     [CustomPropertyDrawer(typeof(HeaderComponentAttribute))]
     [CustomPropertyDrawer(typeof(GetButtonAttribute))]
     [CustomPropertyDrawer(typeof(HideComponentAttribute))]
     [CustomPropertyDrawer(typeof(InlineComponentAttribute))]
-    [CustomPropertyDrawer(typeof(IObject<,>), true)]
+    //[CustomPropertyDrawer(typeof(IObject<,>), true)]
     public class ComponentDecoratorEditor : PropertyDrawer
     {
         public const float iconSize = 16;
@@ -64,13 +65,13 @@ namespace SLS.ObjectUtilities.Editor
             //    isInterface = true;
             //    isList = true;
             //}
-            else if (typeof(IInterfaceObject).IsAssignableFrom(fieldInfo.FieldType))
-            {
-                IInterfaceObject.ExtractTypes(fieldInfo.FieldType, out objType, out targetType);
-                referenceProperty = rootProperty.FindPropertyRelative("serial");
-                ReferenceField = new InterfaceObjectField(preferredLabel, objType, targetType);
-                ReferenceField.BindProperty(referenceProperty);
-            }
+            //else if (typeof(IInterfaceObject).IsAssignableFrom(fieldInfo.FieldType))
+            //{
+            //    IInterfaceObject.ExtractTypes(fieldInfo.FieldType, out objType, out targetType);
+            //    referenceProperty = rootProperty.FindPropertyRelative("serial");
+            //    ReferenceField = new InterfaceObjectField(preferredLabel, objType, targetType);
+            //    ReferenceField.BindProperty(referenceProperty);
+            //}
             else throw new Exception("This isn't a valid type for the Decorator family of attributes.");
             #endregion
             ReferenceField.style.flexGrow = 1f;
@@ -560,182 +561,23 @@ namespace SLS.ObjectUtilities.Editor
         public void FindAndBind(SerializedProperty p, string name = "serial") => this.BindProperty(p.FindPropertyRelative(name));
     }
 
-    public class InterfaceObjectPicker : PopupWindowContent
+    public class InterfaceObjectPicker : ObjectPickerPopup
     {
-        readonly List<UnityEngine.Object> candidates;
-        readonly Action<UnityEngine.Object> onSelected;
-        ListView resultsList;
-        TextField searchField;
-
         public InterfaceObjectPicker(Type unityType, Type interfaceType, Action<UnityEngine.Object> onSelected)
+            : base(interfaceType, ObjectWrapping.Domains.Any, false, onSelected)
         {
-            candidates = FindCandidates(unityType, interfaceType);
-            this.onSelected = onSelected;
+            Menu.CandidateFilter = candidate => unityType.IsInstanceOfType(candidate);
         }
 
-        public override Vector2 GetWindowSize() => new(360, 420);
-
-        public override VisualElement CreateGUI()
+        static IEnumerable<ObjectWrapping.Domains> GetDomains(Type unityType)
         {
-            VisualElement root = new()
-            {
-                style =
-                {
-                    flexGrow = 1,
-                    paddingLeft = 4,
-                    paddingRight = 4,
-                    paddingTop = 4,
-                    paddingBottom = 4
-                }
-            };
-
-            searchField = new TextField { name = "interface-object-search" };
-            searchField.style.marginBottom = 4;
-            searchField.RegisterValueChangedCallback(_ => RefreshResults());
-            root.Add(searchField);
-
-            resultsList = new ListView
-            {
-                selectionType = SelectionType.None,
-                virtualizationMethod = CollectionVirtualizationMethod.FixedHeight,
-                fixedItemHeight = EditorGUIUtility.singleLineHeight + 4,
-                makeItem = CreateResultRow,
-                bindItem = BindResultRow
-            };
-            resultsList.style.flexGrow = 1;
-            root.Add(resultsList);
-            RefreshResults();
-            return root;
-        }
-
-        VisualElement CreateResultRow()
-        {
-            VisualElement row = new()
-            {
-                style =
-                {
-                    flexDirection = FlexDirection.Row,
-                    alignItems = Align.Center,
-                    height = EditorGUIUtility.singleLineHeight + 4,
-                    paddingLeft = 2,
-                    paddingRight = 2
-                }
-            };
-            row.RegisterCallback<MouseDownEvent>(evt =>
-            {
-                if (evt.button != 0) return;
-                if (row.userData is UnityEngine.Object candidate) Select(candidate);
-                else if (Equals(row.userData, "None")) Select(null);
-                evt.StopPropagation();
-            });
-
-            Image icon = new()
-            {
-                scaleMode = ScaleMode.ScaleToFit,
-                style =
-                {
-                    width = EditorGUIUtility.singleLineHeight,
-                    height = EditorGUIUtility.singleLineHeight,
-                    flexShrink = 0,
-                    marginRight = 4
-                }
-            };
-            row.Add(icon);
-
-            Label label = new()
-            {
-                name = "label",
-                style = { flexGrow = 1, unityTextAlign = TextAnchor.MiddleLeft }
-            };
-            row.Add(label);
-            return row;
-        }
-
-        void BindResultRow(VisualElement element, int index)
-        {
-            var row = (VisualElement)element;
-            var icon = row.Q<Image>();
-            var label = row.Q<Label>("label");
-            if (index == 0)
-            {
-                row.userData = "None";
-                icon.image = null;
-                label.text = "None";
-                return;
-            }
-
-            var candidate = (UnityEngine.Object)resultsList.itemsSource[index];
-            row.userData = candidate;
-            icon.image = AssetPreview.GetMiniThumbnail(candidate);
-            label.text = candidate.name;
-            label.tooltip = $"{candidate.name} ({candidate.GetType().Name})";
-        }
-
-        void RefreshResults()
-        {
-            if (resultsList == null) return;
-
-            var visibleCandidates = candidates
-                .Where(candidate => MatchesSearch(candidate, searchField.value))
-                .Cast<object>()
-                .ToList();
-            visibleCandidates.Insert(0, "None");
-            resultsList.itemsSource = visibleCandidates;
-            resultsList.Rebuild();
-        }
-
-        static List<UnityEngine.Object> FindCandidates(Type unityType, Type interfaceType)
-        {
-            var results = new List<UnityEngine.Object>();
-            if (typeof(Component).IsAssignableFrom(unityType))
-            {
-                foreach (var candidate in Resources.FindObjectsOfTypeAll(unityType))
-                {
-                    if (candidate is not Component component || !component.gameObject.scene.IsValid() ||
-                        !component.gameObject.scene.isLoaded || !Matches(candidate, unityType, interfaceType))
-                        continue;
-
-                    results.Add(candidate);
-                }
-            }
-            else if (typeof(ScriptableObject).IsAssignableFrom(unityType))
-            {
-                foreach (var guid in AssetDatabase.FindAssets("t:ScriptableObject"))
-                {
-                    var path = AssetDatabase.GUIDToAssetPath(guid);
-                    foreach (var candidate in AssetDatabase.LoadAllAssetsAtPath(path))
-                    {
-                        if (Matches(candidate, unityType, interfaceType)) results.Add(candidate);
-                    }
-                }
-            }
-
-            return results
-                .Distinct()
-                .OrderBy(candidate => candidate.name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
-
-        static bool Matches(UnityEngine.Object candidate, Type unityType, Type interfaceType) =>
-            candidate != null && unityType.IsInstanceOfType(candidate) && interfaceType.IsInstanceOfType(candidate);
-
-        static bool MatchesSearch(UnityEngine.Object candidate, string query)
-        {
-            if (string.IsNullOrWhiteSpace(query)) return true;
-
-            var assetPath = AssetDatabase.GetAssetPath(candidate);
-            return candidate.name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   candidate.GetType().Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   assetPath.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        void Select(UnityEngine.Object candidate)
-        {
-            onSelected(candidate);
-            editorWindow.Close();
+            if (typeof(Component).IsAssignableFrom(unityType)) return new[] { ObjectWrapping.Domains.Instance };
+            if (typeof(ScriptableObject).IsAssignableFrom(unityType)) return new[] { ObjectWrapping.Domains.ScriptableObject };
+            throw new ArgumentException($"Unsupported interface object type '{unityType}'.", nameof(unityType));
         }
     }
 
+    /*
     [CustomPropertyDrawer(typeof(IList<,>), true)]
     public class InterfaceListEditor : PropertyDrawer
     {
@@ -899,6 +741,6 @@ namespace SLS.ObjectUtilities.Editor
             public void OpenPicker(Rect? overrideBound = null) => objectField.OpenPicker(overrideBound);
         }
     }
-
+    */
 
 }
