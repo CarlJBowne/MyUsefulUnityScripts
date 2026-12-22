@@ -638,10 +638,10 @@ namespace SLS.ObjectUtilities
     {
         /// <summary>
         /// Runs the default operation based on the TargetType, the context, and whether it's multiple or single.
-        /// Component Context + Component Type + Single = GetComponent self.
-        /// Component Context + Component Type + Multiple = GetComponentsInChildren.
-        /// Component Context + Asset Type + Either = Get already loaded in memory
-        /// Asset Context = Get already loaded in Memory
+        /// <br/> Component Context + Component Type + Single = GetComponent self.
+        /// <br/> Component Context + Component Type + Multiple = GetComponentsInChildren.
+        /// <br/> Component Context + Asset Type + Either = Get already loaded in memory
+        /// <br/> Asset Context = Get already loaded in Memory
         /// </summary>
         Default,
         /// <summary>

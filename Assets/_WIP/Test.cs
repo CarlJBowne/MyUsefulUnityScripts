@@ -10,7 +10,7 @@ using SLS.ObjectUtilities;
 
 public class Test : MonoBehaviour, ITestable
 {
-    public Interface<ITestable, ObjectWrapping.Asset> value;
+    public Interface<ITestable> value;
 }
 
 

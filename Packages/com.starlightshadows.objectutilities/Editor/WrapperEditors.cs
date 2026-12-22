@@ -19,7 +19,7 @@ namespace SLS.ObjectUtilities.Editor
 
             ObjectField field = new(preferredLabel)
             {
-                allowSceneObjects = literal.Domain is ObjectWrapping.Domains.Any or ObjectWrapping.Domains.Instance,
+                allowSceneObjects = literal.Domain is ObjectDomain.Domains.Any or ObjectDomain.Domains.Instance,
                 objectType = literal.UnityType
             };
             field.BindProperty(serial);
@@ -68,7 +68,7 @@ namespace SLS.ObjectUtilities.Editor
     public class ObjectPickerMenu : VisualElement
     {
         readonly Type targetType;
-        readonly List<ObjectWrapping.Domains> validDomains = new();
+        readonly List<ObjectDomain.Domains> validDomains = new();
         readonly bool multiSelect;
         readonly Action<UnityEngine.Object> onSelected;
         readonly Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected;
@@ -79,10 +79,10 @@ namespace SLS.ObjectUtilities.Editor
         readonly ListView resultsList;
         readonly ToolbarSearchField searchField;
         readonly Label selectionCount;
-        ObjectWrapping.Domains activeDomain;
+        ObjectDomain.Domains activeDomain;
         bool initialized;
 
-        public ObjectPickerMenu(Type targetType, ObjectWrapping.Domains initialDomain = ObjectWrapping.Domains.Any,
+        public ObjectPickerMenu(Type targetType, ObjectDomain.Domains initialDomain = ObjectDomain.Domains.Any,
             bool multiSelect = false, Action<UnityEngine.Object> onSelected = null,
             Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected = null)
         {
@@ -92,21 +92,21 @@ namespace SLS.ObjectUtilities.Editor
                 throw new ArgumentException("Target type must be a closed Unity object type or interface.", nameof(targetType));
 
             validDomains.Add(initialDomain);
-            if (initialDomain is ObjectWrapping.Domains.Any)
+            if (initialDomain is ObjectDomain.Domains.Any)
             {
-                validDomains.Add(ObjectWrapping.Domains.Instance);
-                validDomains.Add(ObjectWrapping.Domains.Asset);
-                validDomains.Add(ObjectWrapping.Domains.ScriptableObject);
-                validDomains.Add(ObjectWrapping.Domains.Prefab);
+                validDomains.Add(ObjectDomain.Domains.Instance);
+                validDomains.Add(ObjectDomain.Domains.Asset);
+                validDomains.Add(ObjectDomain.Domains.ScriptableObject);
+                validDomains.Add(ObjectDomain.Domains.Prefab);
             }
-            else if (initialDomain is ObjectWrapping.Domains.Asset)
+            else if (initialDomain is ObjectDomain.Domains.Asset)
             {
-                validDomains.Add(ObjectWrapping.Domains.Prefab);
-                validDomains.Add(ObjectWrapping.Domains.ScriptableObject);
+                validDomains.Add(ObjectDomain.Domains.Prefab);
+                validDomains.Add(ObjectDomain.Domains.ScriptableObject);
             }
 
             this.targetType = targetType;
-            this.validDomains = validDomains.Distinct().Select(ObjectWrapping.ValidateDomain).ToList();
+            this.validDomains = validDomains.Distinct().Select(ObjectDomain.ValidateDomain).ToList();
             if (this.validDomains.Count == 0) throw new ArgumentException("At least one valid domain is required.", nameof(validDomains));
             this.multiSelect = multiSelect;
             this.onSelected = onSelected;
@@ -120,7 +120,7 @@ namespace SLS.ObjectUtilities.Editor
             style.paddingBottom = 4;
 
             tabBar = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 4 } };
-            foreach (ObjectWrapping.Domains domain in this.validDomains)
+            foreach (ObjectDomain.Domains domain in this.validDomains)
                 tabBar.Add(CreateDomainTab(domain));
             Add(tabBar);
 
@@ -160,10 +160,10 @@ namespace SLS.ObjectUtilities.Editor
 
         public event Action<UnityEngine.Object> SelectionMade;
         public event Action<IReadOnlyList<UnityEngine.Object>> MultipleSelectionMade;
-        public Func<ObjectWrapping.Domains, Type, IEnumerable<UnityEngine.Object>> CandidateProvider { get; set; }
+        public Func<ObjectDomain.Domains, Type, IEnumerable<UnityEngine.Object>> CandidateProvider { get; set; }
         public Predicate<UnityEngine.Object> CandidateFilter { get; set; }
-        public IReadOnlyList<ObjectWrapping.Domains> ValidDomains => validDomains;
-        public ObjectWrapping.Domains ActiveDomain => activeDomain;
+        public IReadOnlyList<ObjectDomain.Domains> ValidDomains => validDomains;
+        public ObjectDomain.Domains ActiveDomain => activeDomain;
         public bool IsMultiSelect => multiSelect;
         public ListView ResultsList => resultsList;
         public ToolbarSearchField SearchField => searchField;
@@ -191,20 +191,20 @@ namespace SLS.ObjectUtilities.Editor
             resultsList.Rebuild();
         }
 
-        protected virtual IEnumerable<UnityEngine.Object> FindCandidates(ObjectWrapping.Domains domain, Type type)
+        protected virtual IEnumerable<UnityEngine.Object> FindCandidates(ObjectDomain.Domains domain, Type type)
         {
-            if (domain == ObjectWrapping.Domains.Any)
+            if (domain == ObjectDomain.Domains.Any)
             {
-                return FindCandidates(ObjectWrapping.Domains.Instance, type)
-                    .Concat(FindCandidates(ObjectWrapping.Domains.Asset, type));
+                return FindCandidates(ObjectDomain.Domains.Instance, type)
+                    .Concat(FindCandidates(ObjectDomain.Domains.Asset, type));
             }
 
             List<UnityEngine.Object> found = new();
-            if (domain == ObjectWrapping.Domains.Prefab || domain == ObjectWrapping.Domains.Asset)
+            if (domain == ObjectDomain.Domains.Prefab || domain == ObjectDomain.Domains.Asset)
                 AddPrefabAssets(found, type);
-            if (domain == ObjectWrapping.Domains.ScriptableObject || domain == ObjectWrapping.Domains.Asset)
+            if (domain == ObjectDomain.Domains.ScriptableObject || domain == ObjectDomain.Domains.Asset)
                 AddScriptableObjectAssets(found, type);
-            if (domain == ObjectWrapping.Domains.Asset)
+            if (domain == ObjectDomain.Domains.Asset)
                 AddOtherAssets(found, type);
             return found;
         }
@@ -247,7 +247,7 @@ namespace SLS.ObjectUtilities.Editor
             element.EnableInClassList("selected", candidate != null && selected.Contains(candidate));
         }
 
-        VisualElement CreateDomainTab(ObjectWrapping.Domains domain)
+        VisualElement CreateDomainTab(ObjectDomain.Domains domain)
         {
             ToolbarToggle tab = new() { text = domain.ToString(), value = domain == activeDomain };
             tab.RegisterValueChangedCallback(evt =>
@@ -405,7 +405,7 @@ namespace SLS.ObjectUtilities.Editor
             Menu.MultipleSelectionMade += _ => editorWindow?.Close();
         }
 
-        public ObjectPickerPopup(Type targetType, ObjectWrapping.Domains domain = ObjectWrapping.Domains.Any,
+        public ObjectPickerPopup(Type targetType, ObjectDomain.Domains domain = ObjectDomain.Domains.Any,
             bool multiSelect = false, Action<UnityEngine.Object> onSelected = null,
             Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected = null)
             : this(new ObjectPickerMenu(targetType, domain, multiSelect, onSelected, onMultipleSelected)) { }
