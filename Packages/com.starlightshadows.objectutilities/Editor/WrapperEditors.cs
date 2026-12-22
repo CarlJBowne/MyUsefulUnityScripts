@@ -141,12 +141,12 @@ namespace SLS.ObjectUtilities.Editor
         }
     }
 
-    [CustomPropertyDrawer(typeof(DomainAttribute))]
+    [CustomPropertyDrawer(typeof(ObjectDomainAttribute))]
     public class DomainAttributeEditor : PropertyDrawer
     {
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
-            DomainAttribute domainAttribute = (DomainAttribute)attribute;
+            ObjectDomainAttribute domainAttribute = (ObjectDomainAttribute)attribute;
             return new WrappedObjectField(property, fieldInfo.FieldType, domainAttribute.domain, property.displayName);
         }
     }

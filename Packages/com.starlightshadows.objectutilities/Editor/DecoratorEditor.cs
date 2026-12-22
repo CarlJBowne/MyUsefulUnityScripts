@@ -131,13 +131,13 @@ namespace SLS.ObjectUtilities.Editor
                 {
                     if (wrapper != null)
                     {
-                        GetButtonAttribute.Get(target, wrapper, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                        GetButtonAttribute.Get(target, wrapper, getAtt, GetterAddBehavior.AskToAdd);
                         ReferenceField.value = wrapper.Target;
                         EditorUtility.SetDirty(target);
                     }
                     else
                     {
-                        ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                        ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetterAddBehavior.AskToAdd);
                     }
                 });
 
