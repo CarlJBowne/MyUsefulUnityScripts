@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -9,44 +9,49 @@ using UnityEngine.UIElements;
 
 namespace SLS.ObjectUtilities.Editor
 {
-    [CustomPropertyDrawer(typeof(IObjectWrapper), true)]
-    public class ObjectWrapperEditor : PropertyDrawer
+    public class WrappedObjectField : ObjectField
     {
-        public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        readonly SerializedProperty objectProperty;
+        readonly Type targetType;
+        readonly ObjectDomains domain;
+        ObjectPickerMenu pickerMenu;
+
+        public WrappedObjectField(SerializedProperty wrapperProperty, IObjectWrapper wrapper, string label = null)
+            : this(ObjectWrapperEditorUtilities.FindObjectProperty(wrapperProperty),
+                wrapper == null ? throw new ArgumentNullException(nameof(wrapper)) : wrapper.TargetType,
+                wrapper.Domain, label) { }
+
+        public WrappedObjectField(SerializedProperty objectProperty, Type targetType,
+            ObjectDomains domain, string label = null)
+            : base(label ?? (targetType == null ? null : targetType.Name))
         {
-            SerializedProperty serial = property.FindPropertyRelative("serializedObject");
-            IObjectWrapper literal = (IObjectWrapper)property.boxedValue;
+            this.objectProperty = objectProperty ?? throw new ArgumentNullException(nameof(objectProperty));
+            this.targetType = IObjectWrapper.ValidateTargetType(targetType);
+            this.domain = ObjectDomain.ValidateDomain(domain);
+            allowSceneObjects = domain is ObjectDomains.Any or ObjectDomains.Instance;
+            objectType = typeof(UnityEngine.Object);
 
-            ObjectField field = new(property.displayName)
+            SetValueWithoutNotify(objectProperty.objectReferenceValue);
+            RegisterCallback<ChangeEvent<UnityEngine.Object>>(OnFieldValueChanged);
+            RegisterCallback<DragUpdatedEvent>(OnDragUpdated, TrickleDown.TrickleDown);
+            RegisterCallback<DragPerformEvent>(OnDragPerform, TrickleDown.TrickleDown);
+            pickerMenu = new ObjectPickerMenu(targetType, domain, onSelected: value => { SetValue(value); });
+
+            VisualElement selector = this.Q<VisualElement>(classes: "unity-object-field__selector");
+            if (selector != null)
             {
-                allowSceneObjects = literal.Domain is ObjectDomain.Domains.Any or ObjectDomain.Domains.Instance,
-                objectType = literal.UnityType
-            };
-            field.BindProperty(serial);
-
-            ObjectPickerMenu PickerMenu = new(literal.TargetType, literal.Domain, onSelected: Set);
-
-            void Set(UnityEngine.Object v)
-            {
-                serial.objectReferenceValue = v;
-                serial.serializedObject.ApplyModifiedProperties();
-            }
-
-            VisualElement objectCircle = field.Q<VisualElement>(classes: "unity-object-field__selector");
-            if (objectCircle != null)
-            {
-                objectCircle.RegisterCallback<MouseDownEvent>(evt =>
+                selector.RegisterCallback<MouseDownEvent>(evt =>
                 {
                     if (evt.button != 0) return;
-
                     evt.StopImmediatePropagation();
-                    PickerMenu.Show(field.worldBound);
+                    pickerMenu.Show(worldBound);
                 }, TrickleDown.TrickleDown);
             }
-            VisualElement objectWords = field.Q<VisualElement>(classes: "unity-object-field-display");
-            if (objectWords != null)
+
+            VisualElement display = this.Q<VisualElement>(classes: "unity-object-field-display");
+            if (display != null)
             {
-                Label intTypeLabel = new(literal.TargetType.Name)
+                display.Add(new Label(targetType.Name)
                 {
                     style =
                     {
@@ -55,12 +60,94 @@ namespace SLS.ObjectUtilities.Editor
                         paddingRight = 0,
                         unityFontStyleAndWeight = FontStyle.Italic
                     }
-                };
-                objectWords.Add(intTypeLabel);
+                });
             }
+        }
 
+        void OnDragUpdated(DragUpdatedEvent evt)
+        {
+            if (CanAcceptDrag()) return;
+            DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
+            evt.StopImmediatePropagation();
+        }
 
-            return field;
+        void OnDragPerform(DragPerformEvent evt)
+        {
+            if (CanAcceptDrag()) return;
+            DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
+            evt.StopImmediatePropagation();
+        }
+
+        bool CanAcceptDrag()
+        {
+            UnityEngine.Object[] draggedObjects = DragAndDrop.objectReferences;
+            return draggedObjects.Length == 1 && draggedObjects[0] != null &&
+                   IObjectWrapper.TryGetTarget(domain, targetType, draggedObjects[0], out _);
+        }
+
+        void OnFieldValueChanged(ChangeEvent<UnityEngine.Object> evt)
+        {
+            if (!SetValue(evt.newValue))
+            {
+                SetValueWithoutNotify(evt.previousValue);
+                evt.StopImmediatePropagation();
+            }
+        }
+
+        bool SetValue(UnityEngine.Object value)
+        {
+            UnityEngine.Object target = null;
+            if (value != null && !IObjectWrapper.TryGetTarget(domain, targetType, value, out target)) return false;
+
+            objectProperty.objectReferenceValue = target;
+            objectProperty.serializedObject.ApplyModifiedProperties();
+            SetValueWithoutNotify(target);
+            return true;
+        }
+    }
+
+    [CustomPropertyDrawer(typeof(IObjectWrapper), true)]
+    public class ObjectWrapperEditor : PropertyDrawer
+    {
+        public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        {
+            IObjectWrapper wrapper = GetWrapperValue(property) as IObjectWrapper;
+            if (wrapper == null)
+                throw new InvalidOperationException($"Unable to read the wrapper value at '{property.propertyPath}'.");
+            return new WrappedObjectField(property, wrapper, property.displayName);
+        }
+
+        static object GetWrapperValue(SerializedProperty property)
+        {
+            object value = property.serializedObject.targetObject;
+            foreach (string part in property.propertyPath.Split('.'))
+            {
+                if (part == "Array") continue;
+                if (part.StartsWith("data[", StringComparison.Ordinal))
+                {
+                    int index = int.Parse(part.Substring(5, part.Length - 6));
+                    value = ((System.Collections.IList)value)[index];
+                    continue;
+                }
+
+                FieldInfo field = null;
+                for (Type type = value.GetType(); type != null && field == null; type = type.BaseType)
+                    field = type.GetField(part, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field == null)
+                    throw new InvalidOperationException($"Unable to find field '{part}' while reading '{property.propertyPath}'.");
+                value = field.GetValue(value);
+            }
+            return value;
+        }
+    }
+
+    [CustomPropertyDrawer(typeof(DomainAttribute))]
+    public class DomainAttributeEditor : PropertyDrawer
+    {
+        public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        {
+            DomainAttribute domainAttribute = (DomainAttribute)attribute;
+            return new WrappedObjectField(property, fieldInfo.FieldType, domainAttribute.domain, property.displayName);
         }
     }
 
@@ -69,7 +156,7 @@ namespace SLS.ObjectUtilities.Editor
         public void Show(Rect worldBound) => UnityEditor.PopupWindow.Show(worldBound, new ObjectPickerPopup(this));
 
         readonly Type targetType;
-        readonly List<ObjectDomain.Domains> validDomains = new();
+        readonly List<ObjectDomains> validDomains = new();
         readonly bool multiSelect;
         readonly Action<UnityEngine.Object> onSelected;
         readonly Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected;
@@ -80,10 +167,10 @@ namespace SLS.ObjectUtilities.Editor
         readonly ListView resultsList;
         readonly ToolbarSearchField searchField;
         readonly Label selectionCount;
-        ObjectDomain.Domains activeDomain;
+        ObjectDomains activeDomain;
         bool initialized;
 
-        public ObjectPickerMenu(Type targetType, ObjectDomain.Domains initialDomain = ObjectDomain.Domains.Any,
+        public ObjectPickerMenu(Type targetType, ObjectDomains initialDomain = ObjectDomains.Any,
             bool multiSelect = false, Action<UnityEngine.Object> onSelected = null,
             Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected = null)
         {
@@ -93,21 +180,21 @@ namespace SLS.ObjectUtilities.Editor
                 throw new ArgumentException("Target type must be a closed Unity object type or interface.", nameof(targetType));
 
             validDomains.Add(initialDomain);
-            if (initialDomain is ObjectDomain.Domains.Any)
+            if (initialDomain is ObjectDomains.Any)
             {
-                validDomains.Add(ObjectDomain.Domains.Instance);
-                validDomains.Add(ObjectDomain.Domains.Asset);
-                validDomains.Add(ObjectDomain.Domains.ScriptableObject);
-                validDomains.Add(ObjectDomain.Domains.Prefab);
+                validDomains.Add(ObjectDomains.Instance);
+                validDomains.Add(ObjectDomains.Asset);
+                validDomains.Add(ObjectDomains.ScriptableObject);
+                validDomains.Add(ObjectDomains.Prefab);
             }
-            else if (initialDomain is ObjectDomain.Domains.Asset)
+            else if (initialDomain is ObjectDomains.Asset)
             {
-                validDomains.Add(ObjectDomain.Domains.Prefab);
-                validDomains.Add(ObjectDomain.Domains.ScriptableObject);
+                validDomains.Add(ObjectDomains.Prefab);
+                validDomains.Add(ObjectDomains.ScriptableObject);
             }
 
-            if (targetType.IsAssignableTo<Component>() && validDomains.Contains(ObjectDomain.Domains.ScriptableObject))
-                validDomains.Remove(ObjectDomain.Domains.ScriptableObject);
+            if (targetType.IsAssignableTo<Component>() && validDomains.Contains(ObjectDomains.ScriptableObject))
+                validDomains.Remove(ObjectDomains.ScriptableObject);
 
             this.targetType = targetType;
             this.validDomains = validDomains.Distinct().Select(ObjectDomain.ValidateDomain).ToList();
@@ -124,7 +211,7 @@ namespace SLS.ObjectUtilities.Editor
             style.paddingBottom = 4;
 
             tabBar = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 4 } };
-            foreach (ObjectDomain.Domains domain in this.validDomains)
+            foreach (ObjectDomains domain in this.validDomains)
                 tabBar.Add(CreateDomainTab(domain));
             Add(tabBar);
 
@@ -164,10 +251,10 @@ namespace SLS.ObjectUtilities.Editor
 
         public event Action<UnityEngine.Object> SelectionMade;
         public event Action<IReadOnlyList<UnityEngine.Object>> MultipleSelectionMade;
-        public Func<ObjectDomain.Domains, Type, IEnumerable<UnityEngine.Object>> CandidateProvider { get; set; }
+        public Func<ObjectDomains, Type, IEnumerable<UnityEngine.Object>> CandidateProvider { get; set; }
         public Predicate<UnityEngine.Object> CandidateFilter { get; set; }
-        public IReadOnlyList<ObjectDomain.Domains> ValidDomains => validDomains;
-        public ObjectDomain.Domains ActiveDomain => activeDomain;
+        public IReadOnlyList<ObjectDomains> ValidDomains => validDomains;
+        public ObjectDomains ActiveDomain => activeDomain;
         public bool IsMultiSelect => multiSelect;
         public ListView ResultsList => resultsList;
         public ToolbarSearchField SearchField => searchField;
@@ -195,20 +282,22 @@ namespace SLS.ObjectUtilities.Editor
             resultsList.Rebuild();
         }
 
-        protected virtual IEnumerable<UnityEngine.Object> FindCandidates(ObjectDomain.Domains domain, Type type)
+        protected virtual IEnumerable<UnityEngine.Object> FindCandidates(ObjectDomains domain, Type type)
         {
-            if (domain == ObjectDomain.Domains.Any)
+            if (domain == ObjectDomains.Any)
             {
-                return FindCandidates(ObjectDomain.Domains.Instance, type)
-                    .Concat(FindCandidates(ObjectDomain.Domains.Asset, type));
+                return FindCandidates(ObjectDomains.Instance, type)
+                    .Concat(FindCandidates(ObjectDomains.Asset, type));
             }
 
             List<UnityEngine.Object> found = new();
-            if (domain == ObjectDomain.Domains.Prefab || domain == ObjectDomain.Domains.Asset)
+            if (domain == ObjectDomains.Instance)
+                AddSceneObjects(found, type, false);
+            if (domain == ObjectDomains.Prefab || domain == ObjectDomains.Asset)
                 AddPrefabAssets(found, type);
-            if (domain == ObjectDomain.Domains.ScriptableObject || domain == ObjectDomain.Domains.Asset)
+            if (domain == ObjectDomains.ScriptableObject || domain == ObjectDomains.Asset)
                 AddScriptableObjectAssets(found, type);
-            if (domain == ObjectDomain.Domains.Asset)
+            if (domain == ObjectDomains.Asset)
                 AddOtherAssets(found, type);
             return found;
         }
@@ -226,7 +315,19 @@ namespace SLS.ObjectUtilities.Editor
 
         protected virtual VisualElement CreateResultRow()
         {
-            Button row = new() { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, paddingLeft = 2, paddingRight = 2 } };
+            Button row = new()
+            {
+                style = {
+                    flexDirection = FlexDirection.Row,
+                    alignItems = Align.Center,
+                    paddingLeft = 2,
+                    paddingRight = 2,
+                    borderBottomWidth = 0,
+                    borderTopWidth = 1,
+                    borderLeftWidth = 0,
+                    borderRightWidth = 0
+                }
+            };
             row.clicked += () => Select(row.userData as UnityEngine.Object);
             Image icon = new()
             {
@@ -235,8 +336,14 @@ namespace SLS.ObjectUtilities.Editor
                 style = { width = EditorGUIUtility.singleLineHeight, height = EditorGUIUtility.singleLineHeight, flexShrink = 0, marginRight = 4 }
             };
             Label label = new() { name = "label", style = { flexGrow = 1, unityTextAlign = TextAnchor.MiddleLeft } };
+            Label domainLabel = new()
+            {
+                name = "domain",
+                style = { minWidth = 94, flexShrink = 0, unityTextAlign = TextAnchor.MiddleRight }
+            };
             row.Add(icon);
             row.Add(label);
+            row.Add(domainLabel);
             return row;
         }
 
@@ -248,10 +355,11 @@ namespace SLS.ObjectUtilities.Editor
             Label label = element.Q<Label>("label");
             label.text = candidate == null ? "None" : candidate.name;
             label.tooltip = candidate == null ? "Clear selection" : $"{candidate.name} ({candidate.GetType().Name})";
+            element.Q<Label>("domain").text = candidate == null ? string.Empty : $"({GetSpecificDomain(candidate)})";
             element.EnableInClassList("selected", candidate != null && selected.Contains(candidate));
         }
 
-        VisualElement CreateDomainTab(ObjectDomain.Domains domain)
+        VisualElement CreateDomainTab(ObjectDomains domain)
         {
             ToolbarToggle tab = new() { text = domain.ToString(), value = domain == activeDomain };
             tab.RegisterValueChangedCallback(evt =>
@@ -302,6 +410,20 @@ namespace SLS.ObjectUtilities.Editor
         bool MatchesTarget(UnityEngine.Object candidate, Type type)
         {
             return candidate != null && type.IsInstanceOfType(candidate);
+        }
+
+        ObjectDomains GetSpecificDomain(UnityEngine.Object candidate)
+        {
+            GameObject gameObject = candidate as GameObject;
+            if (candidate is Component component) gameObject = component.gameObject;
+            if (gameObject != null)
+            {
+                if (PrefabUtility.IsPartOfPrefabAsset(gameObject)) return ObjectDomains.Prefab;
+                if (gameObject.scene.IsValid()) return ObjectDomains.Instance;
+            }
+            if (candidate is ScriptableObject && EditorUtility.IsPersistent(candidate))
+                return ObjectDomains.ScriptableObject;
+            return ObjectDomains.Asset;
         }
 
         void AddSceneObjects(List<UnityEngine.Object> found, Type type, bool componentsOnly)
@@ -409,7 +531,7 @@ namespace SLS.ObjectUtilities.Editor
             Menu.MultipleSelectionMade += _ => editorWindow?.Close();
         }
 
-        public ObjectPickerPopup(Type targetType, ObjectDomain.Domains domain = ObjectDomain.Domains.Any,
+        public ObjectPickerPopup(Type targetType, ObjectDomains domain = ObjectDomains.Any,
             bool multiSelect = false, Action<UnityEngine.Object> onSelected = null,
             Action<IReadOnlyList<UnityEngine.Object>> onMultipleSelected = null)
             : this(new ObjectPickerMenu(targetType, domain, multiSelect, onSelected, onMultipleSelected)) { }
