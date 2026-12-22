@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace SLS.ObjectUtilities
@@ -11,17 +12,36 @@ namespace SLS.ObjectUtilities
     public abstract class ObjectDomain
     {
         public abstract ObjectDomains DomainType { get; }
+        public abstract bool ValidInAssetContext { get; }
 
         /// <summary> Allows any Unity Object. </summary>
-        public class Any : ObjectDomain { public override ObjectDomains DomainType => ObjectDomains.Any; }
+        public class Any : ObjectDomain
+        {
+            public override ObjectDomains DomainType => ObjectDomains.Any;
+            public override bool ValidInAssetContext => true;
+        }
         /// <summary> Allows only Asset Objects. (ScriptableObject, Prefab, Scene) </summary>
-        public class Asset : ObjectDomain { public override ObjectDomains DomainType => ObjectDomains.Asset; }
+        public class Asset : ObjectDomain
+        {
+            public override ObjectDomains DomainType => ObjectDomains.Asset;
+            public override bool ValidInAssetContext => true;
+        }
         /// <summary> Allows only in-scene Objects. (Component, GameObject) </summary>
-        public class Instance : ObjectDomain { public override ObjectDomains DomainType => ObjectDomains.Instance; }
+        public class Instance : ObjectDomain
+        {
+            public override ObjectDomains DomainType => ObjectDomains.Instance;
+            public override bool ValidInAssetContext => false;
+        }
         /// <summary> Allows only Prefab Asset Objects. </summary>
-        public class Prefab : ObjectDomain { public override ObjectDomains DomainType => ObjectDomains.Prefab; }
+        public class Prefab : Asset
+        {
+            public override ObjectDomains DomainType => ObjectDomains.Prefab;
+        }
         /// <summary> Allows only Scriptable Object Assets. </summary>
-        public class ScriptableObject : ObjectDomain { public override ObjectDomains DomainType => ObjectDomains.ScriptableObject; }
+        public class ScriptableObject : Asset
+        {
+            public override ObjectDomains DomainType => ObjectDomains.ScriptableObject;
+        }
 
         public static ObjectDomains GetDomain(Type domainType)
         {
@@ -33,6 +53,19 @@ namespace SLS.ObjectUtilities
             return ValidateDomain(domain.DomainType);
         }
 
+        public static ObjectDomains GetContextDomain(UnityEngine.Object context)
+        {
+            if (context.GetType().IsAssignableTo<ScriptableObject>()) return ObjectDomains.Asset;
+            else
+            
+#if UNITY_EDITOR
+                return (UnityEditor.PrefabUtility.IsPartOfPrefabAsset(context) && !PrefabStageUtility.GetPrefabStage((context as Component).gameObject)) ? ObjectDomains.Asset : ObjectDomains.Instance;
+#else
+                return (context as Component).gameObject.scene.IsValid() ? ObjectDomains.Instance : ObjectDomains.Asset;
+#endif
+            
+        }
+
         public static ObjectDomains ValidateDomain(ObjectDomains domain)
         {
             if (!Enum.IsDefined(typeof(ObjectDomains), domain))
@@ -41,11 +74,11 @@ namespace SLS.ObjectUtilities
         }
     }
 
-    public class DomainAttribute : PropertyAttribute
+    public class ObjectDomainAttribute : ComponentDecoratorBase
     {
         public ObjectDomains domain;
-        public DomainAttribute(ObjectDomains domain) => this.domain = domain;
-        public DomainAttribute(Type type) => this.domain = ObjectDomain.GetDomain(type);
+        public ObjectDomainAttribute(ObjectDomains domain) => this.domain = domain;
+        public ObjectDomainAttribute(Type type) => this.domain = ObjectDomain.GetDomain(type);
     }
 
     public enum ObjectDomains

@@ -2,10 +2,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using SLS.ObjectUtilities;
 using SLS.Singletons;
+using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using SLS.ObjectUtilities;
 
 #if ADDRESSABLES_INSTALLED
 using UnityEngine.AddressableAssets;
@@ -24,15 +25,8 @@ namespace SLS.ObjectUtilities
         /// </summary>
         public Type TargetType;
 
-        /// <summary>
-        /// The object domain used when resolving an <see cref="IObjectWrapper"/> target.
-        /// </summary>
-        public ObjectDomains Domain;
-
-        /// <summary>
-        /// Whether this Wizard is meant for <see cref="ScriptableObject"/> context or not.
-        /// </summary>
-        public bool IsAssetContext;
+        public ObjectDomains TargetDomain;
+        public ObjectDomains ContextDomain;
 
         public string OverrideFull
         {
@@ -63,7 +57,7 @@ namespace SLS.ObjectUtilities
                     OverrideType = GetterOverrides.Resource;
                     return;
                 }
-                #if ADDRESSABLES_INSTALLED
+#if ADDRESSABLES_INSTALLED
                 if (value.Contains("addressable:"))
                 {
                     OverrideString = value.Replace("addressable:", "");
@@ -93,6 +87,8 @@ namespace SLS.ObjectUtilities
             (TargetType != null && TargetType.IsAssignableTo<Prefab>());
         public bool HasOverride => OverrideType != GetterOverrides.Default;
         public bool IsGlobalAsset => TargetType != null && TargetType.IsAssignableTo(typeof(GlobalAsset<>));
+        public bool IsAssetContext => ContextDomain is ObjectDomains.Asset or ObjectDomains.Prefab or ObjectDomains.ScriptableObject;
+
 
         /// <summary>
         /// Returns: Whether this Wizard is valid for use in the current context
@@ -130,7 +126,7 @@ namespace SLS.ObjectUtilities
             }
         }
 
-#endregion
+        #endregion
 
         #region Construction
         public GetterWizard() { }
@@ -590,7 +586,7 @@ namespace SLS.ObjectUtilities
             if (Matches(asset, findType, null)) results.Add(asset);
         }
 
-        #if UNITY_EDITOR
+#if UNITY_EDITOR
         UnityEngine.Object LoadProjectAsset(Type findType, string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
@@ -703,6 +699,180 @@ namespace SLS.ObjectUtilities
 
         #endregion
     }
+
+    public class OLDFUNCTIONMOVEELSEWHERE : PropertyAttribute
+    {
+        /// <summary>
+        /// An optional sub-location path where the attribute should look for a component, separated by / marks. <br/>
+        /// </summary>
+        public string location;
+        /// <summary>
+        /// Optional name of an instance method (on the target MonoBehaviour) to call via reflection to obtain the component.
+        /// The method must intake a bool to indicate whether to add the component if not found, and return the component if found or added. <br/>
+        /// Use as a named argument: [GetButton(methodName: nameof(GetTarget))] <br/>
+        /// Overrides subLocation.
+        /// </summary>
+        public string methodName;
+        public GetterWizard Wizard { get; private set; }
+
+        /// <summary>
+        /// Places this field into a custom header on any <see cref="MonoBehaviour"/>
+        /// </summary>
+        /// <param name="require">Whether this parameter is considered required. Purely Editor functionality to warn of missing components</param>
+        /// <param name="subLocation">The intended sub-path where the attribute should look for a component, separated by / marks.</param>
+        /// <param name="methodName">Optional name of a parameterless method on the target that returns a Component/GameObject/Transform to resolve the component from.</param>
+        public GetButtonAttribute(string methodName = null, string subLocation = null)
+        {
+            this.methodName = methodName;
+            location = subLocation;
+        }
+
+        public GetButtonAttribute(GetterWizard wizard)
+        {
+            Wizard = wizard ?? throw new ArgumentNullException(nameof(wizard));
+        }
+
+        public GetButtonAttribute(Type targetType, ObjectDomains domain, GetterOverrides overrideType, string overrideString)
+        {
+            Wizard = new GetterWizard(targetType).DomainContext(domain).Override(overrideType, overrideString);
+        }
+
+        GetterWizard GetWizard(Type targetType, ObjectDomains domain, AddBehavior addBehavior)
+        {
+            if (Wizard == null)
+                Wizard = new GetterWizard(targetType).DomainContext(domain);
+            else if (Wizard.TargetType == null)
+                Wizard.TargetType = targetType;
+
+            if (!Wizard.HasOverride)
+            {
+                if (!string.IsNullOrEmpty(methodName))
+                    Wizard.Override(GetterOverrides.Method, methodName);
+                else if (!string.IsNullOrEmpty(location))
+                {
+                    bool componentTarget = typeof(Component).IsAssignableFrom(targetType) || targetType.IsInterface;
+                    GetterOverrides locationOverride = domain == ObjectDomains.Instance ||
+                        (domain == ObjectDomains.Any && componentTarget)
+                        ? GetterOverrides.Child
+                        : GetterOverrides.Resource;
+                    Wizard.Override(locationOverride, location);
+                }
+            }
+            Wizard.AddBehavior = addBehavior;
+            if (!string.IsNullOrEmpty(methodName))
+                Wizard.MethodArguments = new object[] { addBehavior != AddBehavior.DontAdd };
+            return Wizard;
+        }
+
+        static ObjectDomains GetDefaultDomain(Type findType)
+        {
+            if (typeof(Component).IsAssignableFrom(findType) || findType == typeof(GameObject)) return ObjectDomains.Instance;
+            if (typeof(ScriptableObject).IsAssignableFrom(findType)) return ObjectDomains.ScriptableObject;
+            return ObjectDomains.Any;
+        }
+
+        public static bool Get(UnityEngine.Object target, IObjectWrapper wrapper, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (wrapper == null) throw new ArgumentNullException(nameof(wrapper));
+
+            GetterWizard wizard = attribute?.GetWizard(wrapper.TargetType, wrapper.Domain, addBehavior) ??
+                new GetterWizard(wrapper) { AddBehavior = addBehavior };
+            if (target is Component component)
+                return wizard.Get(wrapper, component, out UnityEngine.Object _);
+            if (target is ScriptableObject asset)
+            {
+                wizard.AssetContext();
+                return wizard.Get(wrapper, asset, out UnityEngine.Object _);
+            }
+            return false;
+        }
+
+        public static UnityEngine.Object Get(UnityEngine.Object target, Type findType, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (findType == null) throw new ArgumentNullException(nameof(findType));
+
+            ObjectDomains domain = GetDefaultDomain(findType);
+            GetterWizard wizard = attribute?.GetWizard(findType, domain, addBehavior) ??
+                new GetterWizard(findType) { AddBehavior = addBehavior };
+            if (target is Component component)
+                return wizard.Get(component, out UnityEngine.Object result) ? result : null;
+            if (target is ScriptableObject asset)
+            {
+                wizard.AssetContext();
+                return wizard.Get(asset, out UnityEngine.Object result) ? result : null;
+            }
+            return null;
+        }
+
+        public static bool ValidContext(Type findType, Type contextType, bool getter, bool location)
+        {
+            if (typeof(IObjectWrapper).IsAssignableFrom(findType)) return true;
+            if (!typeof(UnityEngine.Object).IsAssignableFrom(findType)) return false;
+
+            if (getter) return true;
+
+            if (typeof(GlobalAsset<>).IsAssignableFrom(findType)) return true;
+
+#if UNITY_EDITOR
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && !location) return true;
+#endif
+            if (typeof(ScriptableObject).IsAssignableFrom(findType) && location) return true;
+
+            if (typeof(MonoBehaviour).IsAssignableFrom(contextType))
+            {
+                if (typeof(Component).IsAssignableFrom(findType)) return true;
+                if (findType == typeof(GameObject) && location) return true;
+                if (typeof(ScriptableObject).IsAssignableFrom(findType) && location) return true;
+            }
+
+            return false;
+        }
+
+        public static void Reset(UnityEngine.Object target) => target.ResetComponents();
+
+        public enum AddBehavior
+        {
+            DontAdd,
+            AskToAdd,
+            AutoAdd
+        }
+
+#if UNITY_EDITOR
+        public class ButtonElement : Button
+        {
+            public ButtonElement(Action clickAction) : base(clickAction) => Style();
+            public ButtonElement(Action clickAction, PropertyField prop) : base(clickAction)
+            {
+                Style();
+                prop.RegisterValueChangeCallback(ev => { this.Display(ev.changedProperty.objectReferenceValue == null); });
+            }
+            public ButtonElement(Action clickAction, ObjectField prop) : base(clickAction)
+            {
+                Style();
+                prop.RegisterValueChangedCallback(ev => { this.Display(ev.newValue == null); });
+            }
+
+            void Style()
+            {
+                text = "G";
+
+                style.width = 16;
+                style.height = 19;
+                style.marginLeft = 0;
+                style.marginRight = 0;
+                style.marginTop = 1;
+                style.marginBottom = 0;
+                style.paddingLeft = 2;
+                style.paddingRight = 2;
+                style.paddingTop = 0;
+                style.paddingBottom = 0;
+            }
+        }
+#endif
+    }
+
     public enum GetterOverrides
     {
         /// <summary>
@@ -739,6 +909,12 @@ namespace SLS.ObjectUtilities
         /// Searches a full project path; invalid while playing as builds do not have access.
         /// </summary>
         Project,
+    }
+    public enum GetterAddBehavior
+    {
+        DontAdd,
+        AskToAdd,
+        AutoAdd
     }
 
 }

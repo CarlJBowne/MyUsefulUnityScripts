@@ -10,7 +10,7 @@ using SLS.ObjectUtilities;
 
 public class Test : MonoBehaviour, ITestable
 {
-    [Domain(ObjectDomains.Instance)]
+    [ObjectDomain(ObjectDomains.Instance)]
     public GameObject value;
 }
 
