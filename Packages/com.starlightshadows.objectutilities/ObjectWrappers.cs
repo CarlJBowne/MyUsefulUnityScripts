@@ -9,26 +9,23 @@ using UnityEditor;
 
 namespace SLS.ObjectUtilities
 {
-    public static class ObjectWrapping
+    /// <summary>
+    /// Base type for Domains to allow objects from.
+    /// </summary>
+    public abstract class ObjectDomain
     {
-        /// <summary>
-        /// Base type for Domains to allow objects from.
-        /// </summary>
-        public abstract class Domain
-        {
-            public abstract Domains DomainType { get; }
-        }
+        public abstract Domains DomainType { get; }
 
         /// <summary> Allows any Unity Object. </summary>
-        public class Any : Domain { public override Domains DomainType => Domains.Any; }
+        public class Any : ObjectDomain { public override Domains DomainType => Domains.Any; }
         /// <summary> Allows only Asset Objects. (ScriptableObject, Prefab, Scene) </summary>
-        public class Asset : Domain { public override Domains DomainType => Domains.Asset; }
+        public class Asset : ObjectDomain { public override Domains DomainType => Domains.Asset; }
         /// <summary> Allows only in-scene Objects. (Component, GameObject) </summary>
-        public class Instance : Domain { public override Domains DomainType => Domains.Instance; }
+        public class Instance : ObjectDomain { public override Domains DomainType => Domains.Instance; }
         /// <summary> Allows only Prefab Asset Objects. </summary>
-        public class Prefab : Domain { public override Domains DomainType => Domains.Prefab; }
+        public class Prefab : ObjectDomain { public override Domains DomainType => Domains.Prefab; }
         /// <summary> Allows only Scriptable Object Assets. </summary>
-        public class ScriptableObject : Domain { public override Domains DomainType => Domains.ScriptableObject; }
+        public class ScriptableObject : ObjectDomain { public override Domains DomainType => Domains.ScriptableObject; }
 
         public enum Domains
         {
@@ -47,9 +44,9 @@ namespace SLS.ObjectUtilities
         public static Domains GetDomain(Type domainType)
         {
             if (domainType == null) throw new ArgumentNullException(nameof(domainType));
-            if (!typeof(Domain).IsAssignableFrom(domainType) || domainType.IsAbstract)
+            if (!typeof(ObjectDomain).IsAssignableFrom(domainType) || domainType.IsAbstract)
                 throw new ArgumentException("Domain type must be a concrete ObjectWrapping.Domain type.", nameof(domainType));
-            if (!(Activator.CreateInstance(domainType) is Domain domain))
+            if (!(Activator.CreateInstance(domainType) is ObjectDomain domain))
                 throw new ArgumentException($"Unable to create domain type '{domainType}'.", nameof(domainType));
             return ValidateDomain(domain.DomainType);
         }
@@ -66,7 +63,7 @@ namespace SLS.ObjectUtilities
     {
         UnityEngine.Object OBJ { get; }
         UnityEngine.Object Target { get; }
-        ObjectWrapping.Domains Domain { get; }
+        ObjectDomain.Domains Domain { get; }
         Type TargetType { get; }
         Type UnityType { get; }
         Type OtherType { get; }
@@ -84,16 +81,16 @@ namespace SLS.ObjectUtilities
     {
         [SerializeField] UnityEngine.Object serializedObject;
 
-        protected ObjectWrapperBase(ObjectWrapping.Domains domain, Type targetType)
+        protected ObjectWrapperBase(ObjectDomain.Domains domain, Type targetType)
         {
-            Domain = ObjectWrapping.ValidateDomain(domain);
+            Domain = ObjectDomain.ValidateDomain(domain);
             TargetType = ObjectWrapperValidation.ValidateTargetType(targetType);
         }
 
         protected ObjectWrapperBase(Type domainType, Type targetType)
-            : this(ObjectWrapping.GetDomain(domainType), targetType) { }
+            : this(ObjectDomain.GetDomain(domainType), targetType) { }
 
-        public ObjectWrapping.Domains Domain { get; }
+        public ObjectDomain.Domains Domain { get; }
         public Type TargetType { get; }
         public Type UnityType => typeof(UnityEngine.Object);
         public Type OtherType => TargetType;
@@ -118,14 +115,14 @@ namespace SLS.ObjectUtilities
     [Serializable]
     public class ObjectWrapper : ObjectWrapperBase
     {
-        public ObjectWrapper(Type targetType) : this(ObjectWrapping.Domains.Any, targetType) { }
-        public ObjectWrapper(ObjectWrapping.Domains domain, Type targetType) : base(domain, targetType) { }
+        public ObjectWrapper(Type targetType) : this(ObjectDomain.Domains.Any, targetType) { }
+        public ObjectWrapper(ObjectDomain.Domains domain, Type targetType) : base(domain, targetType) { }
         public ObjectWrapper(Type domainType, Type targetType) : base(domainType, targetType) { }
     }
 
     [Serializable]
     public class ObjectWrapper<TTarget, TDomain> : ObjectWrapperBase, IObjectWrapper<TTarget>
-        where TDomain : ObjectWrapping.Domain
+        where TDomain : ObjectDomain
         where TTarget : class
     {
         public ObjectWrapper() : base(typeof(TDomain), typeof(TTarget)) { }
@@ -147,22 +144,22 @@ namespace SLS.ObjectUtilities
 
     static class WrapperAccess
     {
-        public static bool CanAccess(ObjectWrapping.Domains domain, Type targetType, UnityEngine.Object value)
+        public static bool CanAccess(ObjectDomain.Domains domain, Type targetType, UnityEngine.Object value)
         {
             if (value == null) return false;
             UnityEngine.Object normalized = Normalize(domain, value);
             return normalized != null && IsInDomain(domain, normalized) && ResolveTarget(targetType, normalized) != null;
         }
 
-        public static UnityEngine.Object Normalize(ObjectWrapping.Domains domain, UnityEngine.Object value)
+        public static UnityEngine.Object Normalize(ObjectDomain.Domains domain, UnityEngine.Object value)
         {
             if (value == null) return null;
-            if (domain != ObjectWrapping.Domains.Prefab &&
-                !(domain == ObjectWrapping.Domains.Asset && value is Component)) return value;
+            if (domain != ObjectDomain.Domains.Prefab &&
+                !(domain == ObjectDomain.Domains.Asset && value is Component)) return value;
 
             GameObject gameObject = GetGameObject(value);
             return gameObject != null && IsPrefabAsset(gameObject) ? gameObject.transform.root.gameObject :
-                domain == ObjectWrapping.Domains.Prefab ? null : value;
+                domain == ObjectDomain.Domains.Prefab ? null : value;
         }
 
         public static UnityEngine.Object ResolveTarget(Type targetType, UnityEngine.Object value)
@@ -175,15 +172,15 @@ namespace SLS.ObjectUtilities
             return gameObject.GetComponent(targetType);
         }
 
-        static bool IsInDomain(ObjectWrapping.Domains domain, UnityEngine.Object value)
+        static bool IsInDomain(ObjectDomain.Domains domain, UnityEngine.Object value)
         {
             switch (domain)
             {
-                case ObjectWrapping.Domains.Any: return true;
-                case ObjectWrapping.Domains.Asset: return IsAsset(value);
-                case ObjectWrapping.Domains.Instance: return IsSceneObject(value);
-                case ObjectWrapping.Domains.Prefab: return value is GameObject prefab && IsPrefabAsset(prefab);
-                case ObjectWrapping.Domains.ScriptableObject: return value is UnityEngine.ScriptableObject && IsAsset(value);
+                case ObjectDomain.Domains.Any: return true;
+                case ObjectDomain.Domains.Asset: return IsAsset(value);
+                case ObjectDomain.Domains.Instance: return IsSceneObject(value);
+                case ObjectDomain.Domains.Prefab: return value is GameObject prefab && IsPrefabAsset(prefab);
+                case ObjectDomain.Domains.ScriptableObject: return value is UnityEngine.ScriptableObject && IsAsset(value);
                 default: return false;
             }
         }
@@ -271,9 +268,9 @@ namespace SLS.ObjectUtilities
         //    return true;
         //}
 
-        static UnityEngine.Object NormalizeForSerialization(ObjectWrapping.Domains domain, UnityEngine.Object value)
+        static UnityEngine.Object NormalizeForSerialization(ObjectDomain.Domains domain, UnityEngine.Object value)
         {
-            if ((domain == ObjectWrapping.Domains.Prefab || domain == ObjectWrapping.Domains.Asset) && value is Component component)
+            if ((domain == ObjectDomain.Domains.Prefab || domain == ObjectDomain.Domains.Asset) && value is Component component)
                 return component.transform.root.gameObject;
             return value;
         }

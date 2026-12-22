@@ -564,15 +564,15 @@ namespace SLS.ObjectUtilities.Editor
     public class InterfaceObjectPicker : ObjectPickerPopup
     {
         public InterfaceObjectPicker(Type unityType, Type interfaceType, Action<UnityEngine.Object> onSelected)
-            : base(interfaceType, ObjectWrapping.Domains.Any, false, onSelected)
+            : base(interfaceType, ObjectDomain.Domains.Any, false, onSelected)
         {
             Menu.CandidateFilter = candidate => unityType.IsInstanceOfType(candidate);
         }
 
-        static IEnumerable<ObjectWrapping.Domains> GetDomains(Type unityType)
+        static IEnumerable<ObjectDomain.Domains> GetDomains(Type unityType)
         {
-            if (typeof(Component).IsAssignableFrom(unityType)) return new[] { ObjectWrapping.Domains.Instance };
-            if (typeof(ScriptableObject).IsAssignableFrom(unityType)) return new[] { ObjectWrapping.Domains.ScriptableObject };
+            if (typeof(Component).IsAssignableFrom(unityType)) return new[] { ObjectDomain.Domains.Instance };
+            if (typeof(ScriptableObject).IsAssignableFrom(unityType)) return new[] { ObjectDomain.Domains.ScriptableObject };
             throw new ArgumentException($"Unsupported interface object type '{unityType}'.", nameof(unityType));
         }
     }
