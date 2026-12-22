@@ -31,12 +31,18 @@ namespace SLS.ObjectUtilities
         /// <param name="target"></param>
         public static void ResetComponents(this UnityEngine.Object target)
         {
+            if (target == null) throw new ArgumentNullException(nameof(target));
             BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
             FieldInfo[] fields = target.GetType().GetFields(flags).Where(f =>
             {
-                if (f.GetCustomAttributeInFrontOrBack<SerializeField>() == null) return false;
+                if (!IsSerializedField(f)) return false;
                 GetButtonAttribute getAtt = f.GetCustomAttributeInFrontOrBack<GetButtonAttribute>();
-                return GetButtonAttribute.ValidContext(f.FieldType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null);
+                bool decorated = getAtt != null ||
+                    f.GetCustomAttributeInFrontOrBack<HideComponentAttribute>() != null ||
+                    f.GetCustomAttributeInFrontOrBack<RequiredAttribute>() != null ||
+                    f.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>() != null ||
+                    f.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>() != null;
+                return decorated && GetButtonAttribute.ValidContext(f.FieldType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null);
             }).ToArray();
 
             foreach (FieldInfo field in fields)
@@ -50,8 +56,21 @@ namespace SLS.ObjectUtilities
                     ? GetButtonAttribute.AddBehavior.AutoAdd
                     : GetButtonAttribute.AddBehavior.DontAdd;
 
-                if (getAtt != null || hiddenAtt != null || requiredAtt != null || inlineAtt != null)
+                object fieldValue = field.GetValue(target);
+                if (fieldValue == null && typeof(IObjectWrapper).IsAssignableFrom(field.FieldType))
+                {
+                    fieldValue = Activator.CreateInstance(field.FieldType);
+                    field.SetValue(target, fieldValue);
+                }
+
+                if (fieldValue is IObjectWrapper wrapper)
+                {
+                    GetButtonAttribute.Get(target, wrapper, getAtt, addBehavior);
+                }
+                else
+                {
                     field.SetValue(target, GetButtonAttribute.Get(target, field.FieldType, getAtt, addBehavior));
+                }
 
                 if (hiddenAtt != null)
                 {
@@ -63,6 +82,13 @@ namespace SLS.ObjectUtilities
 #if UNITY_EDITOR
             UnityEditor.EditorUtility.SetDirty(target);
 #endif
+        }
+
+        static bool IsSerializedField(FieldInfo field)
+        {
+            return !field.IsStatic && !field.IsNotSerialized &&
+                (field.IsPublic || field.GetCustomAttributeInFrontOrBack<SerializeField>() != null ||
+                 field.GetCustomAttributeInFrontOrBack<SerializeReference>() != null);
         }
     }
 
@@ -83,6 +109,7 @@ namespace SLS.ObjectUtilities
         /// Overrides subLocation.
         /// </summary>
         public string methodName;
+        public GetterWizard Wizard { get; private set; }
 
         /// <summary>
         /// Places this field into a custom header on any <see cref="MonoBehaviour"/>
@@ -92,120 +119,92 @@ namespace SLS.ObjectUtilities
         /// <param name="methodName">Optional name of a parameterless method on the target that returns a Component/GameObject/Transform to resolve the component from.</param>
         public GetButtonAttribute(string methodName = null, string subLocation = null)
         {
-            this.location = subLocation;
             this.methodName = methodName;
+            location = subLocation;
+        }
+
+        public GetButtonAttribute(GetterWizard wizard)
+        {
+            Wizard = wizard ?? throw new ArgumentNullException(nameof(wizard));
+        }
+
+        public GetButtonAttribute(Type targetType, ObjectDomains domain, GetterOverrides overrideType, string overrideString)
+        {
+            Wizard = new GetterWizard(targetType).DomainContext(domain).Override(overrideType, overrideString);
+        }
+
+        GetterWizard GetWizard(Type targetType, ObjectDomains domain, AddBehavior addBehavior)
+        {
+            if (Wizard == null)
+                Wizard = new GetterWizard(targetType).DomainContext(domain);
+            else if (Wizard.TargetType == null)
+                Wizard.TargetType = targetType;
+
+            if (!Wizard.HasOverride)
+            {
+                if (!string.IsNullOrEmpty(methodName))
+                    Wizard.Override(GetterOverrides.Method, methodName);
+                else if (!string.IsNullOrEmpty(location))
+                {
+                    bool componentTarget = typeof(Component).IsAssignableFrom(targetType) || targetType.IsInterface;
+                    GetterOverrides locationOverride = domain == ObjectDomains.Instance ||
+                        (domain == ObjectDomains.Any && componentTarget)
+                        ? GetterOverrides.Child
+                        : GetterOverrides.Resource;
+                    Wizard.Override(locationOverride, location);
+                }
+            }
+            Wizard.AddBehavior = addBehavior;
+            if (!string.IsNullOrEmpty(methodName))
+                Wizard.MethodArguments = new object[] { addBehavior != AddBehavior.DontAdd };
+            return Wizard;
+        }
+
+        static ObjectDomains GetDefaultDomain(Type findType)
+        {
+            if (typeof(Component).IsAssignableFrom(findType) || findType == typeof(GameObject)) return ObjectDomains.Instance;
+            if (typeof(ScriptableObject).IsAssignableFrom(findType)) return ObjectDomains.ScriptableObject;
+            return ObjectDomains.Any;
+        }
+
+        public static bool Get(UnityEngine.Object target, IObjectWrapper wrapper, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (wrapper == null) throw new ArgumentNullException(nameof(wrapper));
+
+            GetterWizard wizard = attribute?.GetWizard(wrapper.TargetType, wrapper.Domain, addBehavior) ??
+                new GetterWizard(wrapper) { AddBehavior = addBehavior };
+            if (target is Component component)
+                return wizard.Get(wrapper, component, out UnityEngine.Object _);
+            if (target is ScriptableObject asset)
+            {
+                wizard.AssetContext();
+                return wizard.Get(wrapper, asset, out UnityEngine.Object _);
+            }
+            return false;
         }
 
         public static UnityEngine.Object Get(UnityEngine.Object target, Type findType, GetButtonAttribute attribute, AddBehavior addBehavior = AddBehavior.DontAdd)
         {
-            if (target == null || findType == null) throw new ArgumentNullException();
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (findType == null) throw new ArgumentNullException(nameof(findType));
 
-            string accessorMethod = attribute?.methodName;
-            string subDirectory = attribute?.location;
-
-            if (accessorMethod != null)
+            ObjectDomains domain = GetDefaultDomain(findType);
+            GetterWizard wizard = attribute?.GetWizard(findType, domain, addBehavior) ??
+                new GetterWizard(findType) { AddBehavior = addBehavior };
+            if (target is Component component)
+                return wizard.Get(component, out UnityEngine.Object result) ? result : null;
+            if (target is ScriptableObject asset)
             {
-                try
-                {
-                    BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
-                    MethodInfo method = target.GetType().GetMethod(accessorMethod, flags);
-                    if (method != null && method.GetParameters().Length == 1)
-                    {
-                        object[] parameters = new object[] { addBehavior != AddBehavior.DontAdd };
-                        var returned = method.Invoke(target, parameters);
-                        return returned as UnityEngine.Object;
-                    }
-                    return null;
-                }
-                catch { return null; } // Swallow reflection exceptions and fall back to original behavior
+                wizard.AssetContext();
+                return wizard.Get(asset, out UnityEngine.Object result) ? result : null;
             }
-
-            if (typeof(GlobalAsset<>).IsAssignableFrom(findType))
-            {
-                PropertyInfo prop = findType.GetProperty("Get", BindingFlags.Public | BindingFlags.Static);
-                return prop.GetValue(null) as UnityEngine.Object;
-            }
-
-#if UNITY_EDITOR
-            if (typeof(ScriptableObject).IsAssignableFrom(findType) && subDirectory == null)
-                return ScriptableObject.FindFirstObjectByType(findType);
-#endif
-            if (typeof(ScriptableObject).IsAssignableFrom(findType) && subDirectory != null) return Resources.Load(subDirectory) as ScriptableObject;
-
-            if (typeof(MonoBehaviour).IsAssignableFrom(target.GetType()))
-            {
-                if (typeof(Component).IsAssignableFrom(findType))
-                {
-                    if (subDirectory != null)
-                    {
-                        MonoBehaviour mTarget = target as MonoBehaviour;
-                        string[] directory = subDirectory.Split('/');
-                        GameObject foundSubTarget = mTarget.gameObject;
-
-                        foreach (var d in directory)
-                        {
-                            Transform child = foundSubTarget.transform.Find(d);
-                            if (child != null) foundSubTarget = child.gameObject;
-                            else
-                            {
-                                foundSubTarget = null;
-                                break;
-                            }
-                        }
-                        if (foundSubTarget == null) foundSubTarget = mTarget.gameObject;
-                        return GetOnGameObject(foundSubTarget);
-
-
-                        
-                    }
-                    return GetOnGameObject((target as MonoBehaviour).gameObject);
-                    Component GetOnGameObject(GameObject go = null)
-                    {
-                        if (!typeof(MonoBehaviour).IsAssignableFrom(target.GetType())) return null;
-                        if (go == null) go = (target as MonoBehaviour).gameObject;
-                        Component comp = go.GetComponent(findType);
-                        if (comp != null) return comp;
-                        if (addBehavior != AddBehavior.DontAdd)
-                        {
-#if UNITY_EDITOR
-                            if (Application.isPlaying) comp = go.AddComponent(findType);
-                            else if (addBehavior == AddBehavior.AutoAdd || EditorUtility.DisplayDialog("Component Not Found", $"The component of type '{findType.Name}' was not found on GameObject '{go.name}'. Would you like to add it?", "Yes", "No"))
-                            {
-                                comp = go.AddComponent(findType);
-                                Undo.RegisterCreatedObjectUndo(comp, "Add Related Component");
-                            }
-#else
-                    comp = go.AddComponent(componentType);
-#endif
-                        }
-                        return comp;
-                    }
-                }
-                if (findType == typeof(GameObject) && subDirectory != null)
-                {
-                    MonoBehaviour mTarget = target as MonoBehaviour;
-                    string[] directory = subDirectory.Split('/');
-                    GameObject foundSubTarget = mTarget.gameObject;
-
-                    foreach (var d in directory)
-                    {
-                        Transform child = foundSubTarget.transform.Find(d);
-                        if (child != null) foundSubTarget = child.gameObject;
-                        else
-                        {
-                            foundSubTarget = null;
-                            break;
-                        }
-                    }
-                    return foundSubTarget;
-                }
-            }
-
             return null;
         }
 
         public static bool ValidContext(Type findType, Type contextType, bool getter, bool location)
         {
+            if (typeof(IObjectWrapper).IsAssignableFrom(findType)) return true;
             if (!typeof(UnityEngine.Object).IsAssignableFrom(findType)) return false;
 
             if (getter) return true;
@@ -278,6 +277,9 @@ namespace SLS.ObjectUtilities
         public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 
+    /// <summary>
+    /// Marks this Component as required for Component Headers and Get Buttons.
+    /// </summary>
     public class RequiredAttribute : PropertyAttribute
     {
         public static void Reset(UnityEngine.Object target) => target.ResetComponents();

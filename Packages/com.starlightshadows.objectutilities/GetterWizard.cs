@@ -25,6 +25,11 @@ namespace SLS.ObjectUtilities
         public Type TargetType;
 
         /// <summary>
+        /// The object domain used when resolving an <see cref="IObjectWrapper"/> target.
+        /// </summary>
+        public ObjectDomains Domain;
+
+        /// <summary>
         /// Whether this Wizard is meant for <see cref="ScriptableObject"/> context or not.
         /// </summary>
         public bool IsAssetContext;
@@ -37,52 +42,57 @@ namespace SLS.ObjectUtilities
                 if (value.Contains("method:"))
                 {
                     OverrideString = value.Replace("method:", "");
-                    OverrideType = GetOverrides.Method;
+                    OverrideType = GetterOverrides.Method;
                     return;
                 }
                 if (value.Contains("child:"))
                 {
                     OverrideString = value.Replace("child:", "");
-                    OverrideType = GetOverrides.Child;
+                    OverrideType = GetterOverrides.Child;
                     return;
                 }
                 if (value.Contains("search:"))
                 {
                     OverrideString = value.Replace("search:", "");
-                    OverrideType = GetOverrides.Search;
+                    OverrideType = GetterOverrides.Search;
                     return;
                 }
                 if (value.Contains("resources:"))
                 {
                     OverrideString = value.Replace("resources:", "");
-                    OverrideType = GetOverrides.Resource;
+                    OverrideType = GetterOverrides.Resource;
                     return;
                 }
                 #if ADDRESSABLES_INSTALLED
                 if (value.Contains("addressable:"))
                 {
                     OverrideString = value.Replace("addressable:", "");
-                    OverrideType = GetOverrides.Addressable;
+                    OverrideType = GetterOverrides.Addressable;
                     return;
                 }
 #endif
                 if (value.Contains("project:"))
                 {
                     OverrideString = value.Replace("project:", "");
-                    OverrideType = GetOverrides.Project;
+                    OverrideType = GetterOverrides.Project;
                     return;
                 }
                 throw new Exception("Invalid Override Definition");
             }
         }
         public string OverrideString;
-        public GetOverrides OverrideType;
-        public bool TargetIsAsset => TargetType != null && (TargetType.IsAssignableTo<ScriptableObject>() || TargetType.IsAssignableTo<Prefab>());
-        public bool TargetIsInterface => TargetType != null && (TargetType.IsInterface || 
+        public GetterOverrides OverrideType;
+        public object[] MethodArguments;
+        public GetButtonAttribute.AddBehavior AddBehavior;
+        public bool TargetIsAsset => TargetType != null && (Domain == ObjectDomains.Asset ||
+            Domain == ObjectDomains.ScriptableObject || Domain == ObjectDomains.Prefab ||
+            TargetType.IsAssignableTo<ScriptableObject>() || TargetType.IsAssignableTo<Prefab>());
+        public bool TargetIsInterface => TargetType != null && (TargetType.IsInterface ||
             (TargetType.IsAssignableTo(typeof(Prefab<>)) && TargetType.GetGenericArguments(typeof(Prefab<>))[0].IsInterface));
-        public bool TargetIsPrefab => TargetType != null && TargetType.IsAssignableTo<Prefab>();
-        public bool HasOverride => OverrideType != GetOverrides.Default;
-        public bool IsGlobalAsset => TargetType.IsAssignableTo(typeof(GlobalAsset<>));
+        public bool TargetIsPrefab => Domain == ObjectDomains.Prefab ||
+            (TargetType != null && TargetType.IsAssignableTo<Prefab>());
+        public bool HasOverride => OverrideType != GetterOverrides.Default;
+        public bool IsGlobalAsset => TargetType != null && TargetType.IsAssignableTo(typeof(GlobalAsset<>));
 
         /// <summary>
         /// Returns: Whether this Wizard is valid for use in the current context
@@ -95,9 +105,9 @@ namespace SLS.ObjectUtilities
 
                 if (IsGlobalAsset) return true;
 
-                if (OverrideType == GetOverrides.Method) return true;
+                if (OverrideType == GetterOverrides.Method) return true;
 
-                if (OverrideType == GetOverrides.Project)
+                if (OverrideType == GetterOverrides.Project)
                 {
 #if UNITY_EDITOR
                     if (Application.isPlaying) return false;
@@ -107,12 +117,12 @@ namespace SLS.ObjectUtilities
                 }
 
                 if (IsAssetContext && !TargetIsAsset && !TargetIsInterface) return false;
-                if (OverrideType == GetOverrides.Child && (IsAssetContext || TargetIsAsset)) return false;
+                if (OverrideType == GetterOverrides.Child && (IsAssetContext || TargetIsAsset)) return false;
 
                 if (!TargetIsAsset && !TargetIsInterface &&
-                    (OverrideType == GetOverrides.Project || OverrideType == GetOverrides.Resource
+                    (OverrideType == GetterOverrides.Project || OverrideType == GetterOverrides.Resource
 #if ADDRESSABLES_INSTALLED
-                    || OverrideType == GetOverrides.Addressable
+                    || OverrideType == GetterOverrides.Addressable
 #endif
                     )) return false;
 
@@ -125,7 +135,14 @@ namespace SLS.ObjectUtilities
         #region Construction
         public GetterWizard() { }
         public GetterWizard(Type targetType) => TargetType = targetType;
+        public GetterWizard(IObjectWrapper wrapper)
+        {
+            if (wrapper == null) throw new ArgumentNullException(nameof(wrapper));
+            Domain = ObjectDomain.ValidateDomain(wrapper.Domain);
+            TargetType = IObjectWrapper.ValidateTargetType(wrapper.TargetType);
+        }
         public static GetterWizard New<T>() => new(typeof(T));
+        public static GetterWizard New(IObjectWrapper wrapper) => new(wrapper);
         public static GetterWizard NewSceneObject<T>() where T : UnityEngine.Object => new(typeof(T));
         public static GetterWizard NewAsset<T>() => new(typeof(T));
         public static GetterWizard NewInterface<T>() => new(typeof(T));
@@ -135,7 +152,7 @@ namespace SLS.ObjectUtilities
             OverrideFull = value;
             return this;
         }
-        public GetterWizard Override(GetOverrides type, string value)
+        public GetterWizard Override(GetterOverrides type, string value)
         {
             OverrideType = type;
             OverrideString = value;
@@ -144,6 +161,11 @@ namespace SLS.ObjectUtilities
         public GetterWizard AssetContext(bool value = true)
         {
             IsAssetContext = value;
+            return this;
+        }
+        public GetterWizard DomainContext(ObjectDomains domain)
+        {
+            Domain = ObjectDomain.ValidateDomain(domain);
             return this;
         }
         #endregion
@@ -156,13 +178,13 @@ namespace SLS.ObjectUtilities
             if (context == null) throw new ArgumentNullException(nameof(context));
             Type findType = FindType;
 
-            if (OverrideType == GetOverrides.Method)
+            if (OverrideType == GetterOverrides.Method)
             {
                 result = InvokeMethod(context, findType);
                 return result != null;
             }
 
-            if (OverrideType == GetOverrides.Default)
+            if (OverrideType == GetterOverrides.Default)
             {
                 if (IsGlobalAsset && TryGetGlobalAsset(out result)) return result != null;
 
@@ -180,27 +202,27 @@ namespace SLS.ObjectUtilities
                     result = FindFirstLoaded(findType, null);
                     return result != null;
                 }
-                result = GetFromGameObject(context.gameObject, findType);
+                result = GetFromGameObject(context.gameObject, findType, AddBehavior != GetButtonAttribute.AddBehavior.DontAdd);
                 return result != null;
             }
 
             switch (OverrideType)
             {
-                case GetOverrides.Child:
-                    result = TargetIsAsset ? null : GetFromGameObject(FindChild(context.transform, OverrideString), findType);
+                case GetterOverrides.Child:
+                    result = TargetIsAsset ? null : GetFromGameObject(FindChild(context.transform, OverrideString), findType, AddBehavior != GetButtonAttribute.AddBehavior.DontAdd);
                     break;
-                case GetOverrides.Search:
+                case GetterOverrides.Search:
                     result = FindFirstLoaded(findType, OverrideString);
                     break;
-                case GetOverrides.Resource:
+                case GetterOverrides.Resource:
                     result = LoadResource(findType);
                     break;
 #if ADDRESSABLES_INSTALLED
-                case GetOverrides.Addressable:
+                case GetterOverrides.Addressable:
                     result = LoadAddressable(findType);
                     break;
 #endif
-                case GetOverrides.Project:
+                case GetterOverrides.Project:
 #if UNITY_EDITOR
                     result = Application.isPlaying ? null : LoadProjectAsset(findType, OverrideString);
 #else
@@ -221,13 +243,13 @@ namespace SLS.ObjectUtilities
             Type findType = FindType;
             result = new List<UnityEngine.Object>();
 
-            if (OverrideType == GetOverrides.Method)
+            if (OverrideType == GetterOverrides.Method)
             {
                 AddMethodResults(result, InvokeMethodRaw(context), findType);
                 return result.Count > 0;
             }
 
-            if (OverrideType == GetOverrides.Default)
+            if (OverrideType == GetterOverrides.Default)
             {
                 if (IsGlobalAsset && TryGetGlobalAsset(out UnityEngine.Object globalAsset))
                 {
@@ -243,27 +265,53 @@ namespace SLS.ObjectUtilities
 
             switch (OverrideType)
             {
-                case GetOverrides.Child:
+                case GetterOverrides.Child:
                     if (!TargetIsAsset)
                         AddComponentsInChildren(result, FindChild(context.transform, OverrideString), findType);
                     break;
-                case GetOverrides.Search:
+                case GetterOverrides.Search:
                     AddLoadedObjects(result, findType, OverrideString);
                     break;
-                case GetOverrides.Resource:
+                case GetterOverrides.Resource:
                     AddResourceAssets(result, findType);
                     break;
 #if ADDRESSABLES_INSTALLED
-                case GetOverrides.Addressable:
+                case GetterOverrides.Addressable:
                     AddAddressableAssets(result, findType);
                     break;
 #endif
-                case GetOverrides.Project:
+                case GetterOverrides.Project:
 #if UNITY_EDITOR
                     if (!Application.isPlaying) AddProjectAssets(result, findType, OverrideString);
 #endif
                     break;
             }
+            return result.Count > 0;
+        }
+
+        public bool Get(IObjectWrapper wrapper, Component context, out UnityEngine.Object result)
+        {
+            if (!Get(context, out result)) return false;
+            return wrapper.TrySet(result);
+        }
+
+        public bool Get(IObjectWrapper wrapper, Component context, out List<UnityEngine.Object> result)
+        {
+            if (!Get(context, out result)) return false;
+            result = result.FindAll(candidate => candidate != null && wrapper.TrySet(candidate));
+            return result.Count > 0;
+        }
+
+        public bool Get(IObjectWrapper wrapper, ScriptableObject context, out UnityEngine.Object result)
+        {
+            if (!Get(context, out result)) return false;
+            return wrapper.TrySet(result);
+        }
+
+        public bool Get(IObjectWrapper wrapper, ScriptableObject context, out List<UnityEngine.Object> result)
+        {
+            if (!Get(context, out result)) return false;
+            result = result.FindAll(candidate => candidate != null && wrapper.TrySet(candidate));
             return result.Count > 0;
         }
 
@@ -273,13 +321,13 @@ namespace SLS.ObjectUtilities
             if (context == null) throw new ArgumentNullException(nameof(context));
             Type findType = FindType;
 
-            if (OverrideType == GetOverrides.Method)
+            if (OverrideType == GetterOverrides.Method)
             {
                 result = InvokeMethod(context, findType);
                 return result != null;
             }
 
-            if (OverrideType == GetOverrides.Default)
+            if (OverrideType == GetterOverrides.Default)
             {
                 if (IsGlobalAsset && TryGetGlobalAsset(out result)) return result != null;
                 if (TargetIsInterface && findType.IsInstanceOfType(context))
@@ -293,18 +341,18 @@ namespace SLS.ObjectUtilities
 
             switch (OverrideType)
             {
-                case GetOverrides.Search:
+                case GetterOverrides.Search:
                     result = FindFirstLoaded(findType, OverrideString);
                     break;
-                case GetOverrides.Resource:
+                case GetterOverrides.Resource:
                     result = LoadResource(findType);
                     break;
 #if ADDRESSABLES_INSTALLED
-                case GetOverrides.Addressable:
+                case GetterOverrides.Addressable:
                     result = LoadAddressable(findType);
                     break;
 #endif
-                case GetOverrides.Project:
+                case GetterOverrides.Project:
 #if UNITY_EDITOR
                     result = Application.isPlaying ? null : LoadProjectAsset(findType, OverrideString);
 #else
@@ -325,13 +373,13 @@ namespace SLS.ObjectUtilities
             Type findType = FindType;
             result = new List<UnityEngine.Object>();
 
-            if (OverrideType == GetOverrides.Method)
+            if (OverrideType == GetterOverrides.Method)
             {
                 AddMethodResults(result, InvokeMethodRaw(context), findType);
                 return result.Count > 0;
             }
 
-            if (OverrideType == GetOverrides.Default)
+            if (OverrideType == GetterOverrides.Default)
             {
                 if (IsGlobalAsset && TryGetGlobalAsset(out UnityEngine.Object globalAsset))
                     result.Add(globalAsset);
@@ -342,18 +390,18 @@ namespace SLS.ObjectUtilities
 
             switch (OverrideType)
             {
-                case GetOverrides.Search:
+                case GetterOverrides.Search:
                     AddLoadedObjects(result, findType, OverrideString);
                     break;
-                case GetOverrides.Resource:
+                case GetterOverrides.Resource:
                     AddResourceAssets(result, findType);
                     break;
 #if ADDRESSABLES_INSTALLED
-                case GetOverrides.Addressable:
+                case GetterOverrides.Addressable:
                     AddAddressableAssets(result, findType);
                     break;
 #endif
-                case GetOverrides.Project:
+                case GetterOverrides.Project:
 #if UNITY_EDITOR
                     if (!Application.isPlaying) AddProjectAssets(result, findType, OverrideString);
 #endif
@@ -371,11 +419,25 @@ namespace SLS.ObjectUtilities
             }
         }
 
-        UnityEngine.Object GetFromGameObject(GameObject target, Type findType)
+        UnityEngine.Object GetFromGameObject(GameObject target, Type findType, bool addIfMissing = false)
         {
             if (target == null) return null;
             if (findType == typeof(GameObject)) return target;
-            return target.GetComponent(findType);
+            Component component = target.GetComponent(findType);
+            if (component != null || !addIfMissing || !typeof(Component).IsAssignableFrom(findType) || findType.IsAbstract)
+                return component;
+#if UNITY_EDITOR
+            if (Application.isPlaying || AddBehavior == GetButtonAttribute.AddBehavior.AutoAdd ||
+                (AddBehavior == GetButtonAttribute.AddBehavior.AskToAdd &&
+                 UnityEditor.EditorUtility.DisplayDialog("Component Not Found", $"The component of type '{findType.Name}' was not found on GameObject '{target.name}'. Would you like to add it?", "Yes", "No")))
+            {
+                component = target.AddComponent(findType);
+                if (!Application.isPlaying) UnityEditor.Undo.RegisterCreatedObjectUndo(component, "Add Related Component");
+            }
+#else
+            component = target.AddComponent(findType);
+#endif
+            return component;
         }
 
         GameObject FindChild(Transform root, string path)
@@ -405,7 +467,10 @@ namespace SLS.ObjectUtilities
             if (TargetIsPrefab) return FindFirstPrefabAsset(exactName);
 #endif
             if (exactName == null && !findType.IsInterface && typeof(ScriptableObject).IsAssignableFrom(findType))
-                return ScriptableObject.FindFirstObjectByType(findType);
+            {
+                UnityEngine.Object foundAsset = ScriptableObject.FindFirstObjectByType(findType);
+                if (Matches(foundAsset, findType, null)) return foundAsset;
+            }
 
             UnityEngine.Object[] loaded = Resources.FindObjectsOfTypeAll<UnityEngine.Object>();
             foreach (UnityEngine.Object candidate in loaded)
@@ -468,6 +533,7 @@ namespace SLS.ObjectUtilities
         bool Matches(UnityEngine.Object candidate, Type findType, string exactName)
         {
             if (candidate == null || !findType.IsInstanceOfType(candidate)) return false;
+            if (Domain != ObjectDomains.Any && !IObjectWrapper.TryGetTarget(Domain, TargetType, candidate, out _)) return false;
             if (TargetIsPrefab)
             {
                 if (!(candidate is GameObject gameObject)) return false;
@@ -603,8 +669,11 @@ namespace SLS.ObjectUtilities
         object InvokeMethodRaw(UnityEngine.Object context)
         {
             BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
-            MethodInfo method = context.GetType().GetMethod(OverrideString, flags, null, Type.EmptyTypes, null);
-            return method?.Invoke(context, null);
+            Type[] parameterTypes = MethodArguments == null
+                ? Type.EmptyTypes
+                : Array.ConvertAll(MethodArguments, argument => argument?.GetType() ?? typeof(object));
+            MethodInfo method = context.GetType().GetMethod(OverrideString, flags, null, parameterTypes, null);
+            return method?.Invoke(context, MethodArguments);
         }
 
         void AddMethodResults(List<UnityEngine.Object> results, object value, Type findType)
@@ -634,7 +703,7 @@ namespace SLS.ObjectUtilities
 
         #endregion
     }
-    public enum GetOverrides
+    public enum GetterOverrides
     {
         /// <summary>
         /// Runs the default operation based on the TargetType, the context, and whether it's multiple or single.

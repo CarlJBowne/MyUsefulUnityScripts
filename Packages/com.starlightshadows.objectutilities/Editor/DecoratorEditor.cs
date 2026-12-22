@@ -37,6 +37,7 @@ namespace SLS.ObjectUtilities.Editor
             Type objType, targetType;
             SerializedProperty referenceProperty = rootProperty;
             ObjectField ReferenceField;
+            IObjectWrapper wrapper = null;
             string globalID = $"{target.GetType()}_{referenceProperty}";
             #region Data Setup
 
@@ -50,6 +51,20 @@ namespace SLS.ObjectUtilities.Editor
                     objectType = fieldInfo.FieldType
                 };
                 ReferenceField.BindProperty(referenceProperty);
+            }
+            else if (typeof(IObjectWrapper).IsAssignableFrom(fieldInfo.FieldType))
+            {
+                wrapper = fieldInfo.GetValue(target) as IObjectWrapper;
+                if (wrapper == null)
+                {
+                    wrapper = Activator.CreateInstance(fieldInfo.FieldType) as IObjectWrapper;
+                    if (wrapper == null) throw new InvalidOperationException($"Unable to create object wrapper '{fieldInfo.FieldType}'.");
+                    fieldInfo.SetValue(target, wrapper);
+                }
+                objType = wrapper.TargetType;
+                targetType = wrapper.TargetType;
+                referenceProperty = ObjectWrapperEditorUtilities.FindObjectProperty(rootProperty);
+                ReferenceField = new WrappedObjectField(rootProperty, wrapper, preferredLabel);
             }
             //else if (typeof(List<>).IsAssignableFrom(fieldInfo.FieldType))
             //{
@@ -114,7 +129,16 @@ namespace SLS.ObjectUtilities.Editor
             if ((indentAtt != null || getAtt != null || headerAtt != null) && GetButtonAttribute.ValidContext(targetType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null))
                 GetButton = new(() =>
                 {
-                    ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                    if (wrapper != null)
+                    {
+                        GetButtonAttribute.Get(target, wrapper, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                        ReferenceField.value = wrapper.Target;
+                        EditorUtility.SetDirty(target);
+                    }
+                    else
+                    {
+                        ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetButtonAttribute.AddBehavior.AskToAdd);
+                    }
                 });
 
             if (indentAtt != null)

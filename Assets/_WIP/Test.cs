@@ -16,7 +16,7 @@ public class Test : MonoBehaviour, ITestable
 
 
 [System.Serializable]
-public class Yeet
+public class Yeett
 {
     public int test1;
     public bool test2;
