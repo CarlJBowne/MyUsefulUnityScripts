@@ -22,11 +22,11 @@
   <Project Path="SLS.Physics3D.States.csproj" />
   <Project Path="BetterHierarchyDemoScripts.csproj" />
   <Project Path="Deprecated.csproj" />
-  <Project Path="SLS.ListUtilities.csproj" />
   <Project Path="SLS.Events.csproj" />
   <Project Path="SLS.MenuCore.csproj" />
   <Project Path="SLS.Physics2D.States.csproj" />
   <Project Path="SLS.Audio.csproj" />
   <Project Path="SLS.Physics3D.Editor.csproj" />
+  <Project Path="SLS.ListUtilities.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
 </Solution>

@@ -14,7 +14,7 @@ namespace SLS.ListUtilities
     /// <typeparam name="TK"></typeparam>
     /// <typeparam name="TV"></typeparam>
     [Serializable]
-    public class DictionaryS<TK, TV> : BaseList<TV>, 
+    public class DictionaryS<TK, TV> : ListWrapper<TV>, 
         ILookupTable, IDictionary, IDictionary<TK, TV>, IEnumerable<KeyValuePair<TK, TV>>,
         IReadOnlyList<TV>, IReadOnlyCollection<TV>
     {

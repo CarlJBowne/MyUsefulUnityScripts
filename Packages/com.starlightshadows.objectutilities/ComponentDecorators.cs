@@ -6,6 +6,8 @@ using UnityEngine;
 using System.Linq;
 using SLS.Singletons;
 using Unity.VisualScripting;
+using System.Collections;
+
 
 
 #if UNITY_EDITOR
@@ -48,24 +50,14 @@ namespace SLS.ObjectUtilities
 
                 Type TargetType = field.FieldType;
                 ObjectDomains TargetDomain = default;
-                
-                object existingFieldValue = field.GetValue(target);
 
-                if (field.FieldType.IsAssignableTo<IObjectWrapper>())
-                {
-                    existingFieldValue ??= Activator.CreateInstance(field.FieldType);
-                    field.SetValue(target, existingFieldValue);
-                    IObjectWrapper wrapper = existingFieldValue as IObjectWrapper;
-                    TargetType = wrapper.TargetType;
-                    TargetDomain = wrapper.Domain;
-                    existingFieldValue = null;
-                }
+                PreValidateField(target, field, out bool alreadyFull, out bool isList, ref TargetType);
 
                 GetterAddBehavior addBehavior = requiredAtt != null
                     ? GetterAddBehavior.AutoAdd
                     : GetterAddBehavior.DontAdd;
 
-                if ((getAtt != null || requiredAtt != null || inlineAtt != null) && )
+                if ((getAtt != null || requiredAtt != null || inlineAtt != null) && !alreadyFull)
                 {
                     GetterWizard wizard = new()
                     {
@@ -77,7 +69,7 @@ namespace SLS.ObjectUtilities
                     };
                     if (wizard.Valid)
                     {
-                        UnityEngine.Object gottenValue 
+                         
                     }
                 }
 
@@ -91,6 +83,52 @@ namespace SLS.ObjectUtilities
 #if UNITY_EDITOR
             UnityEditor.EditorUtility.SetDirty(target);
 #endif
+        }
+
+        static bool PreValidateField(object target, FieldInfo field, out bool alreadyFull, out bool isList, ref Type trueType)
+        {
+            if (field.FieldType.IsAssignableFrom(typeof(List<>)))
+            {
+                isList = true;
+                if (field.GetValue(target) is IList literal) alreadyFull = literal.Count > 0;
+                else
+                {
+                    field.SetValue(target, Activator.CreateInstance(field.FieldType));
+                    alreadyFull = false;
+                }
+            }
+            else if (field.FieldType.IsAssignableFrom(typeof(SLS.ListUtilities.ListWrapper<>)))
+            {
+                isList = true;
+                if (field.GetValue(target) is IList literal) alreadyFull = literal.Count > 0;
+                else
+                {
+                    field.SetValue(target, Activator.CreateInstance(field.FieldType));
+                    alreadyFull = false;
+                }
+            }
+            else if (field.FieldType.IsAssignableTo<IObjectWrapper>())
+            {
+                isList = false;
+                if (field.GetValue(target) is IObjectWrapper literal) alreadyFull = literal.serializedObject;
+                else
+                {
+                    field.SetValue(target, Activator.CreateInstance(field.FieldType));
+                    alreadyFull = false;
+                }
+            }
+            else if (field.FieldType.IsAssignableTo<UnityEngine.Object>())
+            {
+                isList = false;
+                alreadyFull = field.GetValue(target) != null;
+            }
+            else
+            {
+                alreadyFull = false;
+                isList = false;
+                return false;
+            }
+            return true;
         }
 
         static bool IsSerializedField(FieldInfo field)

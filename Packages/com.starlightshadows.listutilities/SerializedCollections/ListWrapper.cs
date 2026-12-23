@@ -12,7 +12,7 @@ namespace SLS.ListUtilities
     /// </summary>
     /// <typeparam name="T"></typeparam>
     [Serializable]
-    public class BaseList<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable
+    public class ListWrapper<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable
     {
         [field: SerializeField]
         protected virtual List<T> serializedValues { get; set; } = new();

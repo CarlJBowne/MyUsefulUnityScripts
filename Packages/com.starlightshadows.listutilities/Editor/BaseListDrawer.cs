@@ -6,12 +6,12 @@ using UnityEngine.UIElements;
 
 namespace SLS.ListUtilities.Editor
 {
-	[CustomPropertyDrawer(typeof(BaseList<>), true)]
+	[CustomPropertyDrawer(typeof(ListWrapper<>), true)]
 	public class BaseListDrawer : PropertyDrawer
 	{
 		public override VisualElement CreatePropertyGUI(SerializedProperty property)
 		{
-			Type objectType = fieldInfo.FieldType.GetGenericArguments(typeof(BaseList<>))[0];
+			Type objectType = fieldInfo.FieldType.GetGenericArguments(typeof(ListWrapper<>))[0];
 
 			SuperListSerial list = new(property, fieldInfo, property.FindBackingFieldRelative("serializedValues"));
 
