@@ -220,6 +220,7 @@ namespace SLS.ListUtilities.Editor
                     Foldout.SetEnabled(false);
                     if (FoldoutArrow != null) FoldoutArrow.visible = false;
                 }
+                parent.OnCountChange?.Invoke(Counter.value);
             }
 
             /// <summary>
@@ -399,7 +400,7 @@ namespace SLS.ListUtilities.Editor
             {
                 Selection.Clear();
                 for (int i = 0; i < Count; i++) Selection.Select(i, SelectionOp.Control);
-                DoRemove(Count-1);
+                DoRemove(Count - 1);
             }
             header.UpdateCounter();
         }
@@ -569,7 +570,7 @@ namespace SLS.ListUtilities.Editor
         protected virtual void ClearContextMenu(DropdownMenuAction C)
         {
             Selection.Clear();
-            for (int i = Count - 1; i >= 0; i--) DoRemove(Count-1);
+            for (int i = Count - 1; i >= 0; i--) DoRemove(Count - 1);
         }
 
         public static DropdownMenuAction.Status DropDownMenuStatus(DropdownMenuAction A) => DropdownMenuAction.Status.Normal;
@@ -715,6 +716,8 @@ namespace SLS.ListUtilities.Editor
         public delegate void SelfProvider(SuperList list);
 
         #endregion
+
+        public Action<int> OnCountChange;
 
     }
 

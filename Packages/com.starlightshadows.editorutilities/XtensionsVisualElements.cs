@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Remoting.Messaging;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Security.Cryptography;
@@ -800,6 +801,23 @@ namespace SLS.EditorUtilities
             target.InsertArrayElementAtIndex(index);
             if (index <= sourceIndex) sourceIndex++;
             target.GetArrayElementAtIndex(index).CloneFrom(target.GetArrayElementAtIndex(sourceIndex));
+        }
+
+        public static void GetAndActivate<T>(this FieldInfo field, object target, SerializedProperty rootProp, out T result) where T : class
+        {
+            result = field.GetValue(target) as T;
+            if (result != null) return; 
+            result = Activator.CreateInstance(field.FieldType) as T;
+            field.SetValue(target, result);
+            rootProp.serializedObject.ApplyModifiedProperties();
+        }
+        public static void GetAndActivate(this FieldInfo field, object target, SerializedProperty rootProp, out object result)
+        {
+            result = field.GetValue(target);
+            if (result != null) return; 
+            result = Activator.CreateInstance(field.FieldType);
+            field.SetValue(target, result);
+            rootProp.serializedObject.ApplyModifiedProperties();
         }
     }
 

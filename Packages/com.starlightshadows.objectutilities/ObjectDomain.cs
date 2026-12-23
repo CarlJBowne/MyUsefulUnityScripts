@@ -54,7 +54,7 @@ namespace SLS.ObjectUtilities
         }
     }
 
-    public class ObjectDomainAttribute : ComponentDecoratorBase
+    public class ObjectDomainAttribute : PropertyAttribute
     {
         public ObjectDomain domain;
         public ObjectDomainAttribute(ObjectDomain domain) => this.domain = domain;
