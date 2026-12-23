@@ -11,7 +11,7 @@ using UnityEditor.SceneManagement;
 namespace SLS.ObjectUtilities
 {
     [System.Serializable]
-    public class Prefab : ObjectWrapper<GameObject, ObjectDomain.Prefab>
+    public class Prefab : ObjectWrapper<GameObject, ObjectDomains.Prefab>
     {
         public Prefab() { }
 
@@ -147,7 +147,7 @@ namespace SLS.ObjectUtilities
 
     }
     [System.Serializable]
-    public class Prefab<T> : ObjectWrapper<T, ObjectDomain.Prefab> where T : class
+    public class Prefab<T> : ObjectWrapper<T, ObjectDomains.Prefab> where T : class
     {
         GameObject ValueHolder => (Value as Component).gameObject;
 

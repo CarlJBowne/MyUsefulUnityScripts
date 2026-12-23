@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 
@@ -12,7 +13,7 @@ namespace SLS.ListUtilities
     /// </summary>
     /// <typeparam name="T"></typeparam>
     [Serializable]
-    public class ListWrapper<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable
+    public class ListWrapper<T> : IList<T>, IReadOnlyList<T>, ICollection<T>, IReadOnlyCollection<T>, ICollection, IList, IEnumerable, IWrappedList
     {
         [field: SerializeField]
         protected virtual List<T> serializedValues { get; set; } = new();
@@ -61,5 +62,17 @@ namespace SLS.ListUtilities
         public bool IsReadOnly => ((IList)serializedValues).IsReadOnly;
 
         object IList.this[int index] { get => ((IList)serializedValues)[index]; set => ((IList)serializedValues)[index] = value; }
+
+        public void TryPopulate<I>(List<I> input)
+        {
+            if (input.Count == 0 || typeof(I) != typeof(T)) return;
+            for (int i = 0; i < input.Count; i++) Add(input[i]);
+        }
+    }
+
+    public interface IWrappedList
+    {
+        public int Count { get; }
+        public void TryPopulate<I>(List<I> input);
     }
 }

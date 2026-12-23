@@ -18,9 +18,9 @@ using SLS.EditorUtilities;
 namespace SLS.ObjectUtilities
 {
     [System.Serializable]
-    public class Interface<T> : ObjectWrapper<T, ObjectDomain.Any> where T : class { }
+    public class Interface<T> : ObjectWrapper<T, ObjectDomains.Any> where T : class { }
     [System.Serializable]
-    public class Interface<T, D> : ObjectWrapper<T, D> where T : class where D : ObjectDomain { }
+    public class Interface<T, D> : ObjectWrapper<T, D> where T : class where D : ObjectDomains { }
 
     public static class Xtensions_InterfaceObjects
     {

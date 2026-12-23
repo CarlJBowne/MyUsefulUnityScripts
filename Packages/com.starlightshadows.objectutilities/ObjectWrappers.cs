@@ -11,7 +11,7 @@ namespace SLS.ObjectUtilities
     {
         UnityEngine.Object serializedObject { get; set; }
         UnityEngine.Object Target { get; }
-        ObjectDomains Domain { get; }
+        ObjectDomain Domain { get; }
         Type TargetType { get; }
         bool CanAccess(UnityEngine.Object value);
         bool TryGetTarget(UnityEngine.Object value, out UnityEngine.Object target);
@@ -25,7 +25,7 @@ namespace SLS.ObjectUtilities
             return targetType;
         }
 
-        public static bool TryGetTarget(ObjectDomains domain, Type targetType, UnityEngine.Object value, out UnityEngine.Object target)
+        public static bool TryGetTarget(ObjectDomain domain, Type targetType, UnityEngine.Object value, out UnityEngine.Object target)
         {
             target = null;
             if (value == null) return false;
@@ -46,26 +46,26 @@ namespace SLS.ObjectUtilities
             return gameObject.GetComponent(targetType);
         }
 
-        static UnityEngine.Object GetDomainObject(ObjectDomains domain, UnityEngine.Object value)
+        static UnityEngine.Object GetDomainObject(ObjectDomain domain, UnityEngine.Object value)
         {
             GameObject gameObject = GetGameObject(value);
             if (gameObject == null) return value;
-            if (domain == ObjectDomains.Prefab ||
-                (domain == ObjectDomains.Asset && IsPrefabAsset(gameObject)))
+            if (domain == ObjectDomain.Prefab ||
+                (domain == ObjectDomain.Asset && IsPrefabAsset(gameObject)))
                 return gameObject.transform.root.gameObject;
-            if (domain == ObjectDomains.Instance) return gameObject;
+            if (domain == ObjectDomain.Instance) return gameObject;
             return value;
         }
 
-        static bool IsInDomain(ObjectDomains domain, UnityEngine.Object value)
+        static bool IsInDomain(ObjectDomain domain, UnityEngine.Object value)
         {
             switch (domain)
             {
-                case ObjectDomains.Any: return true;
-                case ObjectDomains.Asset: return IsAsset(value);
-                case ObjectDomains.Instance: return IsSceneObject(value);
-                case ObjectDomains.Prefab: return value is GameObject prefab && IsPrefabAsset(prefab);
-                case ObjectDomains.ScriptableObject: return value is UnityEngine.ScriptableObject && IsAsset(value);
+                case ObjectDomain.Any: return true;
+                case ObjectDomain.Asset: return IsAsset(value);
+                case ObjectDomain.Instance: return IsSceneObject(value);
+                case ObjectDomain.Prefab: return value is GameObject prefab && IsPrefabAsset(prefab);
+                case ObjectDomain.ScriptableObject: return value is UnityEngine.ScriptableObject && IsAsset(value);
                 default: return false;
             }
         }
@@ -120,18 +120,18 @@ namespace SLS.ObjectUtilities
     {
         [SerializeField] UnityEngine.Object serializedObject;
 
-        public ObjectWrapper(Type targetType) : this(ObjectDomains.Any, targetType) { }
+        public ObjectWrapper(Type targetType) : this(ObjectDomain.Any, targetType) { }
 
-        public ObjectWrapper(ObjectDomains domain, Type targetType)
+        public ObjectWrapper(ObjectDomain domain, Type targetType)
         {
-            Domain = ObjectDomain.ValidateDomain(domain);
+            Domain = domain;
             TargetType = IObjectWrapper.ValidateTargetType(targetType);
         }
 
         public ObjectWrapper(Type domainType, Type targetType)
-            : this(ObjectDomain.GetDomain(domainType), targetType) { }
+            : this(ObjectDomains.EnumFromType(domainType), targetType) { }
 
-        public ObjectDomains Domain { get; }
+        public ObjectDomain Domain { get; }
         public Type TargetType { get; }
         UnityEngine.Object IObjectWrapper.serializedObject
         {
@@ -167,7 +167,7 @@ namespace SLS.ObjectUtilities
 
     [Serializable]
     public class ObjectWrapper<TTarget, TDomain> : ObjectWrapper, IObjectWrapper<TTarget>
-        where TDomain : ObjectDomain
+        where TDomain : ObjectDomains
         where TTarget : class
     {
         public ObjectWrapper() : base(typeof(TDomain), typeof(TTarget)) { }
