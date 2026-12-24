@@ -5,13 +5,15 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using System.Reflection;
 using System.Collections.Generic;
+using SLS.ObjectUtilities;
+
 
 
 #if UNITY_EDITOR
 using UnityEditor.UIElements;
 #endif
 
-[System.Serializable]
+[System.Serializable, ClassIcon("Packages/com.starlightshadows.objectutilities/Editor/Icons/PolymorphRootIcon.png")]
 public abstract partial class Polymorph
 {
 

@@ -6,6 +6,8 @@ using System.Runtime.Serialization.Formatters.Binary;
 using UnityEngine;
 using System.Reflection;
 using static Codice.CM.Common.CmCallContext;
+using static Codice.Client.Common.EventTracking.TrackFeatureUseEvent.Features.DesktopGUI.Filters;
+
 
 
 #if UNITY_EDITOR
@@ -350,6 +352,86 @@ public static class Xtensions_Types
 
     public static bool IsAssignableTo(this Type t, Type upper) => upper.IsAssignableFrom(t);
     public static bool IsAssignableTo<T>(this Type t) => typeof(T).IsAssignableFrom(t);
+    public static bool IsAssignableTo(this Type t, Type upper, bool disregardGenerics) => upper.IsAssignableFrom(t);
+
+    /// <summary>
+    /// Determines whether <paramref name="target"/> inherits from or implements <paramref name="TTarget"/>,
+    /// supporting interfaces and closed generics. (Use type object version for unbound generic support.)
+    /// </summary>
+    public static bool Is<TTarget>(this Type target)
+    {
+        Type other = typeof(TTarget);
+        if (target == null || other == null) return false;
+
+        // 1. Direct match or standard assignability (handles all closed generics, classes, and interfaces)
+        if (target == other || other.IsAssignableFrom(target)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="target"/> inherits from or implements <paramref name="other"/>,
+    /// supporting interfaces, closed generics, fully unbound generics, and partially bound generics.
+    /// </summary>
+    public static bool Is(this Type target, Type other)
+    {
+        if (target == null || other == null) return false;
+
+        // 1. Direct match or standard assignability (handles all closed generics, classes, and interfaces)
+        if (target == other || other.IsAssignableFrom(target)) return true;
+
+        // 2. Optimization: If 'other' has no open generic parameters (it is fully closed or non-generic)
+        // and IsAssignableFrom already returned false, no amount of lineage traversal can make it match.
+        if (!other.ContainsGenericParameters) return false;
+
+        // 3. 'other' is an open or partially bound generic type (e.g., List<> or Dictionary<string, T>)
+        Type otherGenericDef = other.GetGenericTypeDefinition();
+        Type[] otherArgs = other.GetGenericArguments();
+
+        if (other.IsInterface)
+        {
+            // Avoid LINQ allocations for hot-path performance
+            Type[] interfaces = target.GetInterfaces();
+            for (int i = 0; i < interfaces.Length; i++)
+                if (MatchesGenericTemplate(interfaces[i], otherGenericDef, otherArgs)) 
+                    return true;
+            return false;
+        }
+
+        // Walk up the class inheritance chain
+        Type current = target;
+        while (current != null && current != typeof(object))
+        {
+            if (MatchesGenericTemplate(current, otherGenericDef, otherArgs)) return true;
+            current = current.BaseType;
+        }
+
+        return false;
+    }
+
+    private static bool MatchesGenericTemplate(Type candidate, Type otherGenericDef, Type[] otherArgs)
+    {
+        if (!candidate.IsGenericType || candidate.GetGenericTypeDefinition() != otherGenericDef) return false;
+
+        // Fast-path: If 'other' was completely unbound (e.g., typeof(Dictionary<,>)), all arguments are
+        // generic parameters, so matching the definition is sufficient.
+        Type[] candidateArgs = candidate.GetGenericArguments();
+        for (int i = 0; i < otherArgs.Length; i++)
+        {
+            Type expectedArg = otherArgs[i];
+
+            // If 'other' specified a concrete type at this position (partially bound), verify it matches
+            if (!expectedArg.IsGenericParameter)
+            {
+                Type actualArg = candidateArgs[i];
+
+                // If the candidate still has an unresolved generic parameter here, it cannot satisfy a concrete type
+                if (actualArg.IsGenericParameter || !actualArg.Is(expectedArg)) return false;
+            }
+        }
+
+        return true;
+    }
 
     public static bool IsUnityObjectType(this Type t) => typeof(UnityEngine.Object).IsAssignableFrom(t);
     public static bool IsComponentType(this Type t) => typeof(Component).IsAssignableFrom(t);

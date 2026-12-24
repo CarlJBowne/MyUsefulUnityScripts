@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using SLS.EditorUtilities;
+using SLS.ListUtilities;
 using SLS.ListUtilities.Editor;
 using SLS.ObjectUtilities;
 using UnityEditor;
@@ -15,10 +17,7 @@ using static SLS.ObjectUtilities.Editor.ComponentDecoratorEditor;
 
 namespace SLS.ObjectUtilities.Editor
 {
-    [CustomPropertyDrawer(typeof(HeaderComponentAttribute))]
-    [CustomPropertyDrawer(typeof(GetButtonAttribute))]
-    [CustomPropertyDrawer(typeof(HideComponentAttribute))]
-    [CustomPropertyDrawer(typeof(InlineComponentAttribute))]
+    [CustomPropertyDrawer(typeof(ComponentDecoratorBase), true)]
     public class ComponentDecoratorEditor : PropertyDrawer
     {
         public const float iconSize = 16;
@@ -26,77 +25,145 @@ namespace SLS.ObjectUtilities.Editor
 
         public override VisualElement CreatePropertyGUI(SerializedProperty rootProperty)
         {
+            if (rootProperty.serializedObject.targetObjects.Length > 1) return new Label("Please don't try to touch multiple objects with Decorated References.");
             var getAtt = fieldInfo.GetCustomAttributeInFrontOrBack<GetButtonAttribute>();
             var requireAtt = fieldInfo.GetCustomAttributeInFrontOrBack<RequiredAttribute>();
             var headerAtt = fieldInfo.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>();
             var hiddenAtt = fieldInfo.GetCustomAttributeInFrontOrBack<HideComponentAttribute>();
             var indentAtt = fieldInfo.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>();
+            var domainAtt = fieldInfo.GetCustomAttributeInFrontOrBack<ObjectDomainAttribute>();
 
             UnityEngine.Object target = rootProperty.serializedObject.targetObject;
             Type rootType = fieldInfo.FieldType;
-            Type objType, targetType;
+            Type targetType = null;
+            Type elementType = null;
+
+            ObjectDomain domain = domainAtt?.domain ?? ObjectDomain.Any;
+            ObjectDomain contextDomain = ObjectDomains.GetContextDomain(target);
+            DecoratedFieldType variation = DecoratedFieldType.Invalid;
+
             SerializedProperty referenceProperty = rootProperty;
-            ObjectField ReferenceField;
+
+            ObjectField ReferenceField = null;
+            SuperListSerial ListField = null;
+            PolymorphEditors.HeaderDrawer PolyField = null;
+
             IObjectWrapper wrapper = null;
-            string globalID = $"{target.GetType()}_{referenceProperty}";
+            IList list = null;
+            GetterWizard getterWizard = null;
+            string globalID = $"{target.GetType()}_{rootProperty.propertyPath}";
+
             #region Data Setup
 
-            if (typeof(UnityEngine.Object).IsAssignableFrom(fieldInfo.FieldType))
+            if (rootType.Is<UnityEngine.Object>())
             {
-                objType = fieldInfo.FieldType;
-                targetType = fieldInfo.FieldType;
-                ReferenceField = new(preferredLabel)
+                variation = DecoratedFieldType.NormalReference;
+                targetType = rootType;
+                ReferenceField = domainAtt == null ? new ObjectField(preferredLabel)
                 {
-                    allowSceneObjects = !fieldInfo.FieldType.IsAssignableFrom(typeof(ScriptableObject)),
-                    objectType = fieldInfo.FieldType
+                    allowSceneObjects = contextDomain != ObjectDomain.Asset && domain is ObjectDomain.Any or ObjectDomain.Instance,
+                    objectType = rootType
+                } : new WrappedObjectField(rootProperty, targetType, domain)
+                {
+                    allowSceneObjects = contextDomain != ObjectDomain.Asset && domain is ObjectDomain.Any or ObjectDomain.Instance
                 };
-                ReferenceField.BindProperty(referenceProperty);
+                if (domainAtt == null) ReferenceField.BindProperty(referenceProperty);
             }
-            else if (typeof(IObjectWrapper).IsAssignableFrom(fieldInfo.FieldType))
+            else if (rootType.Is<IObjectWrapper>())
             {
-                wrapper = fieldInfo.GetValue(target) as IObjectWrapper;
-                if (wrapper == null)
-                {
-                    wrapper = Activator.CreateInstance(fieldInfo.FieldType) as IObjectWrapper;
-                    if (wrapper == null) throw new InvalidOperationException($"Unable to create object wrapper '{fieldInfo.FieldType}'.");
-                    fieldInfo.SetValue(target, wrapper);
-                }
-                objType = wrapper.TargetType;
+                variation = DecoratedFieldType.Wrapper;
+                fieldInfo.GetAndActivate(target, rootProperty, out wrapper);
+
                 targetType = wrapper.TargetType;
+                domain = wrapper.Domain;
                 referenceProperty = ObjectWrapperEditorUtilities.FindObjectProperty(rootProperty);
                 ReferenceField = new WrappedObjectField(rootProperty, wrapper, preferredLabel);
             }
-            //else if (typeof(List<>).IsAssignableFrom(fieldInfo.FieldType))
-            //{
-            //    objType = fieldInfo.FieldType.GetGenericArguments()[0];
-            //    if (!typeof(UnityEngine.Object).IsAssignableFrom(objType)) throw new Exception("This isn't a valid type for the //Decorator family of attributes.");
-            //    targetType = objType;
-            //}
-            //else if (typeof(IInterfaceList).IsAssignableFrom(fieldInfo.FieldType))
-            //{
-            //    IInterfaceObject.ExtractTypes(fieldInfo.FieldType, out objType, out targetType);
-            //    referenceProperty = rootProperty.FindPropertyRelative("serial");
-            //    isInterface = true;
-            //    isList = true;
-            //}
-            //else if (typeof(IInterfaceObject).IsAssignableFrom(fieldInfo.FieldType))
-            //{
-            //    IInterfaceObject.ExtractTypes(fieldInfo.FieldType, out objType, out targetType);
-            //    referenceProperty = rootProperty.FindPropertyRelative("serial");
-            //    ReferenceField = new InterfaceObjectField(preferredLabel, objType, targetType);
-            //    ReferenceField.BindProperty(referenceProperty);
-            //}
+            else if (rootType.Is<Polymorph>())
+            {
+                variation = DecoratedFieldType.Polymorph;
+                targetType = rootType;
+                PolyField = new(rootProperty, targetType);
+            }
+            else if (rootType.Is(typeof(Polymorph.Single<>)))
+            {
+                variation = DecoratedFieldType.Polymorph;
+                targetType = rootType.GetGenericArguments(typeof(Polymorph.Single<>))[0];
+                PolyField = new(rootProperty.FindPropertyRelative("value"), targetType);
+                referenceProperty = rootProperty.FindPropertyRelative("value");
+            }
+            else if (rootType.Is(typeof(List<>)))
+            {
+                elementType = rootType.GetGenericArguments(typeof(List<>))[0];
+                fieldInfo.GetAndActivate(target, rootProperty, out list);
+                targetType = elementType;
+
+                if (elementType.Is<IObjectWrapper>())
+                {
+                    variation = DecoratedFieldType.ListOfWrappers;
+                    wrapper = Activator.CreateInstance(elementType) as IObjectWrapper ?? throw new InvalidOperationException($"Unable to create object wrapper '{elementType}'.");
+                    targetType = wrapper.TargetType;
+                    domain = wrapper.Domain;
+                }
+                else
+                {
+                    variation = typeof(UnityEngine.Object).IsAssignableFrom(elementType)
+                        ? DecoratedFieldType.NormalList
+                        : DecoratedFieldType.ListOfStructs;
+                }
+                ListField = new SuperListSerial(rootProperty, fieldInfo);
+            }
+            else if (rootType.Is(typeof(ListWrapper<>)))
+            {
+                elementType = rootType.GetGenericArguments(typeof(ListWrapper<>))[0];
+                fieldInfo.GetAndActivate(target, rootProperty, out list);
+                targetType = elementType;
+
+                if (elementType.Is<IObjectWrapper>())
+                {
+                    variation = DecoratedFieldType.WrappedListOfWrappers;
+                    wrapper = Activator.CreateInstance(elementType) as IObjectWrapper ?? throw new InvalidOperationException($"Unable to create object wrapper '{elementType}'.");
+                    targetType = wrapper.TargetType;
+                    domain = wrapper.Domain;
+                }
+                else
+                {
+                    variation = typeof(UnityEngine.Object).IsAssignableFrom(elementType)
+                        ? DecoratedFieldType.WrappedList
+                        : DecoratedFieldType.WrappedListOfStructs;
+                }
+
+                SerializedProperty valuesProperty = rootProperty.FindBackingFieldRelative("serializedValues");
+                if (valuesProperty == null) throw new InvalidOperationException($"Unable to find serialized values for '{rootProperty.propertyPath}'.");
+                ListField = new SuperListSerial(rootProperty, fieldInfo, valuesProperty);
+            }
+            else if (rootType.Is(typeof(Polymorph.ListOf<>)))
+            {
+                variation = DecoratedFieldType.PolymorphCollection;
+                targetType = rootType.GetGenericArguments(typeof(Polymorph.ListOf<>))[0];
+                ListField = new PolymorphEditors.ListDrawer(rootProperty, fieldInfo);
+            }
+            else if (rootType.Is(typeof(Polymorph.Dictionary<>)))
+            {
+                variation = DecoratedFieldType.PolymorphCollection;
+                targetType = rootType.GetGenericArguments(typeof(Polymorph.Dictionary<>))[0];
+                ListField = new PolymorphEditors.DictionaryDrawer(rootProperty, fieldInfo);
+            }
             else throw new Exception("This isn't a valid type for the Decorator family of attributes.");
             #endregion
-            ReferenceField.style.flexGrow = 1f;
-            ReferenceField.style.flexShrink = 1f;
-            ReferenceField.labelElement.ShrinkToTextWidth(0);
+
+            if (ReferenceField != null)
+            {
+                ReferenceField.style.flexGrow = 1f;
+                ReferenceField.style.flexShrink = 1f;
+                ReferenceField.labelElement.ShrinkToTextWidth(0);
+            }
 
 
             VisualElement Primary, final;
 
 
-            if (hiddenAtt != null)
+            if (hiddenAtt != null && ReferenceField != null)
             {
                 if (ReferenceField.value != null && (!SessionDecorState.Get(globalID).unhidden || !hiddenAtt.allowUnHide))
                     ReferenceField.value.hideFlags |= HideFlags.HideInInspector;
@@ -115,33 +182,79 @@ namespace SLS.ObjectUtilities.Editor
                     {
                         ev.menu.AppendAction("Toggle Hide", a =>
                         {
-                            UnityEngine.Object target = referenceProperty.objectReferenceValue;
-                            if (target == null) return;
+                            UnityEngine.Object hiddenTarget = referenceProperty.objectReferenceValue;
+                            if (hiddenTarget == null) return;
 
-                            target.hideFlags ^= HideFlags.HideInInspector;
-                            SessionDecorState.SetUnHidden(globalID, !target.hideFlags.HasFlag(HideFlags.HideInInspector));
-                            UnityEditor.EditorUtility.SetDirty(target);
+                            hiddenTarget.hideFlags ^= HideFlags.HideInInspector;
+                            SessionDecorState.SetUnHidden(globalID, !hiddenTarget.hideFlags.HasFlag(HideFlags.HideInInspector));
+                            UnityEditor.EditorUtility.SetDirty(hiddenTarget);
                         });
                     }));
             }
 
-            GetButtonAttribute.ButtonElement GetButton = null;
-            if ((indentAtt != null || getAtt != null || headerAtt != null) && GetButtonAttribute.ValidContext(targetType, target.GetType(), getAtt?.methodName != null, getAtt?.location != null))
-                GetButton = new(() =>
+            Button GetButton = null;
+            if (indentAtt != null || getAtt != null || headerAtt != null)
+            {
+                getterWizard = new()
                 {
-                    if (wrapper != null)
+                    TargetType = targetType,
+                    TargetDomain = domain,
+                    ContextDomain = contextDomain,
+                    AddBehavior = GetterAddBehavior.AskToAdd,
+                    OverrideAttribute = getAtt
+                };
+                bool collectionCanReceiveObjects = elementType != null &&
+                    (typeof(UnityEngine.Object).IsAssignableFrom(elementType) || elementType.IsInterface || typeof(IObjectWrapper).IsAssignableFrom(elementType));
+                if (getterWizard.Valid && (ReferenceField != null || (ListField != null && collectionCanReceiveObjects)))
+                {
+                    if (ReferenceField != null)
                     {
-                        GetButtonAttribute.Get(target, wrapper, getAtt, GetterAddBehavior.AskToAdd);
-                        ReferenceField.value = wrapper.Target;
-                        EditorUtility.SetDirty(target);
+                        GetButton = new GetButtonAttribute.ButtonElement(() =>
+                        {
+                            if (ReferenceField != null)
+                            {
+                                if (getterWizard.Get(target, out UnityEngine.Object result))
+                                {
+                                    referenceProperty.objectReferenceValue = result;
+                                    referenceProperty.serializedObject.ApplyModifiedProperties();
+                                }
+                                return;
+                            }
+                        });
                     }
                     else
                     {
-                        ReferenceField.value = GetButtonAttribute.Get(target, targetType, getAtt, GetterAddBehavior.AskToAdd);
-                    }
-                });
+                        ListField.GetButton?.RemoveFromHierarchy();
+                        ListField.header.CreateButton(() =>
+                        {
+                            if (ListField == null || list == null || !getterWizard.Get(target, out List<UnityEngine.Object> results)) return;
 
-            if (indentAtt != null)
+                            Undo.RecordObject(target, "Get Decorated References");
+                            list.Clear();
+                            foreach (UnityEngine.Object result in results)
+                            {
+                                object item = result;
+                                if (typeof(IObjectWrapper).IsAssignableFrom(elementType))
+                                {
+                                    IObjectWrapper newWrapper = Activator.CreateInstance(elementType) as IObjectWrapper;
+                                    if (newWrapper == null) throw new InvalidOperationException($"Unable to create object wrapper '{elementType}'.");
+                                    if (!newWrapper.TrySet(result)) continue;
+                                    item = newWrapper; 
+                                }
+                                list.Add(item);
+                            }
+
+                            EditorUtility.SetDirty(target);
+                            rootProperty.serializedObject.Update();
+                            ListField.Populate();
+                        }, "G", Color.cornflowerBlue);
+                        ListField.header.DeleteButton.BringToFront();
+                    }
+                }
+            }
+
+
+            if (indentAtt != null && ReferenceField != null)
             {
                 Foldout inline = new() { text = rootProperty.displayName, value = SessionDecorState.Get(globalID).unfolded };
                 inline.RegisterValueChangedCallback(ev => SessionDecorState.SetUnfolded(globalID, ev.newValue));
@@ -162,20 +275,34 @@ namespace SLS.ObjectUtilities.Editor
                         inline.Add(inspectorElement);
                         r.checkmark.style.visibility = ev.newValue != null ? Visibility.Visible : Visibility.Hidden;
                     });
-
                 });
                 Primary = inline;
             }
+            else if (ListField != null)
+            {
+                Primary = new VisualElement()
+                {
+                    style =
+                    {
+                        flexDirection = FlexDirection.Column,
+                        flexGrow = 1f,
+                        flexShrink = 1f
+                    }
+                };
+                if (GetButton != null) Primary.Add(GetButton);
+                Primary.Add(ListField);
+            }
+            else if (PolyField != null) Primary = PolyField;
             else if (GetButton != null)
             {
                 Primary = new VisualElement()
                 {
                     style =
-                        {
-                            flexDirection = FlexDirection.Row,
-                            flexGrow = 1f,
-                            flexShrink = 1f
-                        }
+                    {
+                        flexDirection = FlexDirection.Row,
+                        flexGrow = 1f,
+                        flexShrink = 1f
+                    }
                 };
                 Primary.Add(ReferenceField);
                 Primary.Add(GetButton);
@@ -191,18 +318,17 @@ namespace SLS.ObjectUtilities.Editor
                 {
                     filledSource = () =>
                     {
-                        return ReferenceField.value != null;
+                        if (ReferenceField != null) return ReferenceField.value != null;
+                        if (PolyField != null) return PolyField.NonNull;
+                        return ListField != null && ListField.Count > 0;
                     },
-                    iconSource = () =>
-                    {
-                        Type iconType = ReferenceField.value != null
-                        ? ReferenceField.value.GetType()
-                        : objType;
-                        return EditorGUIUtility.ObjectContent(null, iconType)?.image as Texture2D;
-                    }
+                    iconSource = () => ClassIconAttribute.GetTextureUtility(targetType, (object)ReferenceField?.value ?? ((object)PolyField?.value) ?? null, out Texture2D result) ? result : null
                 };
 
-                ReferenceField.RegisterValueChangedCallback(ev => item.UpdateVisuals());
+                ReferenceField?.RegisterValueChangedCallback(ev => item.UpdateVisuals());
+                ReferenceField?.RegisterValueChangedCallback(ev => GetButton.Display(ev.newValue == null));
+                if (PolyField != null) PolyField.OnBuild += item.UpdateVisuals;
+                if (ListField != null) ListField.OnCountChange += _ => item.UpdateVisuals();
 
                 final.RegisterCallbackOnce<AttachToPanelEvent>(ev =>
                 {
@@ -230,6 +356,21 @@ namespace SLS.ObjectUtilities.Editor
             }
 
             return final ?? base.CreatePropertyGUI(rootProperty);
+        }
+
+        public enum DecoratedFieldType
+        {
+            NormalReference,
+            NormalList,
+            Wrapper,
+            ListOfWrappers,
+            WrappedList,
+            WrappedListOfWrappers,
+            ListOfStructs,
+            WrappedListOfStructs,
+            Polymorph,
+            PolymorphCollection,
+            Invalid,
         }
 
         internal static class SessionDecorState

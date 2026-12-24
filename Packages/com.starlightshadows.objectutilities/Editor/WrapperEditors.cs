@@ -99,9 +99,11 @@ namespace SLS.ObjectUtilities.Editor
             UnityEngine.Object target = null;
             if (value != null && !IObjectWrapper.TryGetTarget(domain, targetType, value, out target)) return false;
 
-            objectProperty.objectReferenceValue = target;
-            objectProperty.serializedObject.ApplyModifiedProperties();
-            SetValueWithoutNotify(target);
+            this.value = value;
+
+            //objectProperty.objectReferenceValue = target;
+            //objectProperty.serializedObject.ApplyModifiedProperties();
+            //SetValueWithoutNotify(target);
             return true;
         }
     }

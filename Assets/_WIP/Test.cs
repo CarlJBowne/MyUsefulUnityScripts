@@ -10,8 +10,22 @@ using SLS.ObjectUtilities;
 
 public class Test : MonoBehaviour, ITestable
 {
-    [ObjectDomain(ObjectDomain.Instance)]
-    public GameObject value;
+    [HeaderComponent]
+    public GameObject gameObjectDirect;
+    [HeaderComponent]
+    public Prefab gameObjPrefab;
+    [HeaderComponent]
+    public Interface<ITestable> interfaceRef;
+    [HeaderComponent]
+    public List<Component> componentList;
+    [HeaderComponent]
+    public HashedListS<Component> componentDicitonary;
+    [HeaderComponent]
+    public List<Interface<ITestable>> interfaceList;
+    [HeaderComponent]
+    public Polymorph.Single<PolymorphTest> polySingle;
+    [HeaderComponent]
+    public Polymorph.ListOf<PolymorphTest> polyList;
 }
 
 
