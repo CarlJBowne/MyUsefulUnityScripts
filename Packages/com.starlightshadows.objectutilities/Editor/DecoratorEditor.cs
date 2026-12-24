@@ -239,7 +239,7 @@ namespace SLS.ObjectUtilities.Editor
                                     IObjectWrapper newWrapper = Activator.CreateInstance(elementType) as IObjectWrapper;
                                     if (newWrapper == null) throw new InvalidOperationException($"Unable to create object wrapper '{elementType}'.");
                                     if (!newWrapper.TrySet(result)) continue;
-                                    item = newWrapper; 
+                                    item = newWrapper;
                                 }
                                 list.Add(item);
                             }
@@ -322,7 +322,12 @@ namespace SLS.ObjectUtilities.Editor
                         if (PolyField != null) return PolyField.NonNull;
                         return ListField != null && ListField.Count > 0;
                     },
-                    iconSource = () => ClassIconAttribute.GetTextureUtility(targetType, (object)ReferenceField?.value ?? ((object)PolyField?.value) ?? null, out Texture2D result) ? result : null
+                    iconSource = () =>
+                    {
+                        Type type = ((object)ReferenceField?.value ?? ((object)PolyField?.value))?.GetType() ?? rootType;
+                        EditorIconUtility.GetIcons(type, out Texture2D main, out Texture2D secondary);
+                        return (main, secondary);
+                    }
                 };
 
                 ReferenceField?.RegisterValueChangedCallback(ev => item.UpdateVisuals());
@@ -544,6 +549,7 @@ namespace SLS.ObjectUtilities.Editor
             public readonly bool isRequired;
             public readonly VisualElement itemBack;
             public readonly VisualElement icon;
+            public readonly VisualElement icon2;
 
             public readonly VisualElement propertyDraw;
 
@@ -554,7 +560,7 @@ namespace SLS.ObjectUtilities.Editor
             bool isSelected => header?.SelectedDrawer == this;
             bool makeRed => isRequired && !filledSource();
             public Func<bool> filledSource;
-            public Func<Texture2D> iconSource;
+            public Func<(Texture2D, Texture2D)> iconSource;
 
             public Item(string id, bool isRequired, VisualElement propDraw)
             {
@@ -577,6 +583,12 @@ namespace SLS.ObjectUtilities.Editor
                 icon = new VisualElement();
                 icon.style.width = iconSize;
                 icon.style.height = iconSize;
+                icon2 = new VisualElement();
+                icon2.style.width = iconSize;
+                icon2.style.height = iconSize;
+                icon2.style.position = Position.Absolute;
+                icon.Add(icon2);
+                icon2.BringToFront();
                 itemBack.Add(icon);
                 itemBack.RegisterCallback<ClickEvent>(ev => OnIconClicked());
 
@@ -615,7 +627,9 @@ namespace SLS.ObjectUtilities.Editor
                 //Type iconType = reference != null ? reference.GetType() : fieldType;
                 //Texture2D typeIconTex = UnityEditor.EditorGUIUtility.ObjectContent(reference, iconType)?.image as Texture2D;
                 //icon.style.backgroundImage = typeIconTex != null ? typeIconTex : null;
-                icon.style.backgroundImage = iconSource();
+                var icons = iconSource();
+                icon.style.backgroundImage = icons.Item1;
+                icon2.style.backgroundImage = icons.Item2;
             }
 
             void OnIconClicked()
