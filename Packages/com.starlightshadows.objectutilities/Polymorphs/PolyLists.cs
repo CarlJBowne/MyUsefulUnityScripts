@@ -7,7 +7,7 @@ using UnityEngine;
 public abstract partial class Polymorph
 {
     [System.Serializable]
-    public class ListOf<T> : IList<T> where T : Polymorph
+    public class ListOf<T> : IList<T>, IPolyHolder<T> where T : Polymorph
     {
         [SerializeField, SerializeReference]
         public List<T> items = new();
@@ -79,7 +79,7 @@ public abstract partial class Polymorph
     }
 
     [System.Serializable]
-    public class UniqueList<T> : IList<T> where T : Polymorph
+    public class UniqueList<T> : IList<T>, IPolyHolder<T> where T : Polymorph
     {
         [SerializeField, SerializeReference]
         public List<T> items = new();
@@ -264,9 +264,9 @@ public abstract partial class Polymorph
     }
 
     [System.Serializable]
-    public class Dictionary<T> : HashedListS<T> where T : Polymorph
+    public class Dictionary<T> : HashedListS<T>, IPolyHolder<T> where T : Polymorph
     {
-        [field: SerializeField, SerializeReference] 
+        [field: SerializeField, SerializeReference]
         protected override List<T> serializedValues { get; set; } = new();
 
         public void Clone(Polymorph.Dictionary<T> source, DictionaryCloneOp op = DictionaryCloneOp.Transfer)
@@ -287,7 +287,7 @@ public abstract partial class Polymorph
     }
 
     [System.Serializable]
-    public class Single<T> where T : Polymorph
+    public class Single<T> : IPolyHolder<T> where T : Polymorph
     {
         [SerializeField, SerializeReference]
         private T value;
@@ -307,6 +307,11 @@ public abstract partial class Polymorph
         protected virtual void OnSet() { }
 
         public static implicit operator T(Single<T> slot) => slot != null ? slot.Value : default;
+    }
+
+    public interface IPolyHolder<T>
+    {
+
     }
 
     //In case of changes, use UnityEngine.Scripting.APIUpdating.MovedFromAttribute;

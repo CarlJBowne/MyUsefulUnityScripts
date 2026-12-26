@@ -44,6 +44,7 @@ namespace SLS.ObjectUtilities.Editor
 
             SerializedProperty referenceProperty = rootProperty;
 
+            PropertyField BasePropertyField = null;
             ObjectField ReferenceField = null;
             SuperListSerial ListField = null;
             PolymorphEditors.HeaderDrawer PolyField = null;
@@ -52,6 +53,10 @@ namespace SLS.ObjectUtilities.Editor
             IList list = null;
             GetterWizard getterWizard = null;
             string globalID = $"{target.GetType()}_{rootProperty.propertyPath}";
+
+            #region
+
+            #endregion
 
             #region Data Setup
 
@@ -89,7 +94,10 @@ namespace SLS.ObjectUtilities.Editor
             {
                 variation = DecoratedFieldType.Polymorph;
                 targetType = rootType.GetGenericArguments(typeof(Polymorph.Single<>))[0];
-                PolyField = new(rootProperty.FindPropertyRelative("value"), targetType);
+
+                PolyField = BasePropertyField.Q<PolymorphEditors.HeaderDrawer>();
+
+                //PolyField = new(rootProperty.FindPropertyRelative("value"), targetType);
                 referenceProperty = rootProperty.FindPropertyRelative("value");
             }
             else if (rootType.Is(typeof(List<>)))
@@ -215,12 +223,12 @@ namespace SLS.ObjectUtilities.Editor
                             {
                                 if (getterWizard.Get(target, out UnityEngine.Object result))
                                 {
-                                    referenceProperty.objectReferenceValue = result;
-                                    referenceProperty.serializedObject.ApplyModifiedProperties();
+                                    ReferenceField.value = result;
                                 }
                                 return;
                             }
                         });
+                        GetButton.Display(ReferenceField.value == null);
                     }
                     else
                     {
@@ -324,8 +332,7 @@ namespace SLS.ObjectUtilities.Editor
                     },
                     iconSource = () =>
                     {
-                        Type type = ((object)ReferenceField?.value ?? ((object)PolyField?.value))?.GetType() ?? rootType;
-                        EditorIconUtility.GetIcons(type, out Texture2D main, out Texture2D secondary);
+                        EditorIconUtility.GetIcons(rootType, (object)ReferenceField?.value ?? ((object)PolyField?.value), out Texture2D main, out Texture2D secondary);
                         return (main, secondary);
                     }
                 };

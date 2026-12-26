@@ -276,21 +276,20 @@ public static class Xtensions_Types
                     ).ToList();
     }
 
-    public static Type FindGenericAncestor(this Type type, int maxSteps = 15)
+    public static Type FindGenericAncestor(this Type type)
     {
-        int i = 0;
         do
         {
             if (type.IsGenericType) return type;
             type = type.BaseType;
-        } while (i++ < maxSteps && type != null);
+        } while (type != typeof(object));
         return null;
     }
     /// <summary>
     /// Walks up the inheritance hierarchy (and interfaces) of a type to find a matching 
     /// open generic target type, returning its concrete generic type arguments.
     /// </summary>
-    public static Type[] GetGenericArguments(this Type type, Type targetGenericDefinition, int maxSteps = 15)
+    public static Type[] GetGenericArguments(this Type type, Type targetGenericDefinition)
     {
         if (type == null)
             throw new ArgumentNullException(nameof(type));
@@ -307,13 +306,12 @@ public static class Xtensions_Types
             return matchingInterface?.GetGenericArguments() ?? default;
         }
 
-        int i = 0;
         do
         {
             if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments();
             type = type.BaseType;
         }
-        while (i++ < maxSteps && type != null);
+        while (type != typeof(object));
 
         return default;
     }
@@ -321,7 +319,7 @@ public static class Xtensions_Types
     /// Walks up the inheritance hierarchy (and interfaces) of a type to find a matching 
     /// open generic target type, returning its concrete generic type arguments.
     /// </summary>
-    public static Type[] GetGenericArguments<T>(this Type type, int maxSteps = 15)
+    public static Type[] GetGenericArguments<T>(this Type type)
     {
         Type targetGenericDefinition = typeof(T).GetGenericTypeDefinition();
         if (type == null)
@@ -339,13 +337,69 @@ public static class Xtensions_Types
             return matchingInterface?.GetGenericArguments() ?? default;
         }
 
-        int i = 0;
         do
         {
             if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments();
             type = type.BaseType;
         }
-        while (i++ < maxSteps && type != null);
+        while (type != typeof(object));
+
+        return default;
+    }
+    public static Type GetGenericArgument(this Type type, Type targetGenericDefinition, int specify = 0)
+    {
+        if (type == null)
+            throw new ArgumentNullException(nameof(type));
+        if (targetGenericDefinition == null)
+            throw new ArgumentNullException(nameof(targetGenericDefinition));
+        if (!targetGenericDefinition.IsGenericTypeDefinition)
+            throw new ArgumentException("Target type must be an open generic type definition (e.g., typeof(Dictionary<,>)).", nameof(targetGenericDefinition));
+
+        if (targetGenericDefinition.IsInterface)
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments()[specify];
+            Type matchingInterface = type.GetInterfaces()
+                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == targetGenericDefinition);
+            return matchingInterface?.GetGenericArguments()[specify] ?? default;
+        }
+
+        do
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments()[specify];
+            type = type.BaseType;
+        }
+        while (type != typeof(object));
+
+        return default;
+    }
+    /// <summary>
+    /// Walks up the inheritance hierarchy (and interfaces) of a type to find a matching 
+    /// open generic target type, returning its concrete generic type arguments.
+    /// </summary>
+    public static Type GetGenericArgument<T>(this Type type, int specify = 0)
+    {
+        Type targetGenericDefinition = typeof(T).GetGenericTypeDefinition();
+        if (type == null)
+            throw new ArgumentNullException(nameof(type));
+        if (targetGenericDefinition == null)
+            throw new ArgumentNullException(nameof(targetGenericDefinition));
+        if (!targetGenericDefinition.IsGenericTypeDefinition)
+            throw new ArgumentException("Target type must be an open generic type definition (e.g., typeof(Dictionary<,>)).", nameof(targetGenericDefinition));
+
+        if (targetGenericDefinition.IsInterface)
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments()[specify];
+            Type matchingInterface = type.GetInterfaces()
+                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == targetGenericDefinition);
+            return matchingInterface?.GetGenericArguments()[specify] ?? default;
+        }
+
+        do
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == targetGenericDefinition) return type.GetGenericArguments()[specify];
+            type = type.BaseType;
+        }
+        while (type != typeof(object));
 
         return default;
     }
