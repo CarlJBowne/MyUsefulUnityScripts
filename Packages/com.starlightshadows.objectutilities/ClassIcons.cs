@@ -90,7 +90,7 @@ namespace SLS.ObjectUtilities.Editor
 
             private static Dictionary<Type, string> manualIconDefs = new()
             {
-                {typeof(Collider), "Packages/com.starlightshadows.objectutilities/Editor/Icons/UnknownColliderIcon.png" },
+                {typeof(Collider), "Packages/com.starlightshadows.objectutilities/Editor/Icons/UnknownCollider3DIcon.png" },
                 {typeof(Collider2D), "Packages/com.starlightshadows.objectutilities/Editor/Icons/UnknownCollider2DIcon.png" },
             };
         }

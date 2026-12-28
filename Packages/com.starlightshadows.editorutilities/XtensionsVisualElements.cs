@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -308,6 +309,11 @@ namespace SLS.EditorUtilities
             v.RegisterCallback<DetachFromPanelEvent>(a);
         }
 
+        public static void RegisterDelayedBuildAndPropUpdate(this PropertyField f, SerializedProperty prop, Action callback)
+        {
+            f.DelayedBuild(() => f.schedule.Execute(callback));
+            f.TrackPropertyValue(prop, ev => f.schedule.Execute(()=>f.schedule.Execute(callback)));
+        }
     }
 
     public static class Xtensions_VisualElements_StyleBuilders
@@ -818,6 +824,16 @@ namespace SLS.EditorUtilities
             result = Activator.CreateInstance(field.FieldType);
             field.SetValue(target, result);
             rootProp.serializedObject.ApplyModifiedProperties();
+        }
+        public static void GetAndActivateArrayElement<T>(this FieldInfo listField, object target, SerializedProperty prop, out T result) where T : class
+        {
+            IList list = listField.GetValue(target) as IList;
+            int index = int.Parse(prop.displayName.Replace("Element ", ""));
+            result = prop.boxedValue as T;
+            if (result != null) return;
+            result = Activator.CreateInstance(listField.FieldType.GetGenericArgument(typeof(IList<>))) as T;
+            prop.boxedValue = result;
+            prop.serializedObject.ApplyModifiedProperties();
         }
     }
 

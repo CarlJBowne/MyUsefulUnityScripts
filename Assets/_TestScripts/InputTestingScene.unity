@@ -701,16 +701,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 249b7e0ce359da9458721074d0d3420e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Test
-  gameObjectDirect: {fileID: 0}
+  gameObjectDirect: {fileID: 1134333614}
   gameObjPrefab:
     serializedObject: {fileID: 0}
   interfaceRef:
-    serializedObject: {fileID: 1134333616}
-  componentList: []
+    serializedObject: {fileID: 0}
+  componentList:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   componentDicitonary:
-    <serializedValues>k__BackingField:
-    - {fileID: 1134333615}
-    - {fileID: 1134333616}
+    <serializedValues>k__BackingField: []
     <serializedKeys>k__BackingField: []
     <serializedHashes>k__BackingField: 
   interfaceList: []

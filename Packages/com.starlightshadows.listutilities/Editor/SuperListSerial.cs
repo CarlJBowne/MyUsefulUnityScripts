@@ -145,6 +145,7 @@ namespace SLS.ListUtilities.Editor
         #region Get Button
 
         public Button GetButton { get; protected set; }
+        public Action GetButtonOverride { get; set; }
 
         public virtual bool allowGetButton => property.serializedObject.targetObject is Component &&
             (typeof(Component).IsAssignableFrom(ValueType) || ValueType == typeof(GameObject));
@@ -159,6 +160,12 @@ namespace SLS.ListUtilities.Editor
         }
         public virtual void GetButtonFunction()
         {
+            if (GetButtonOverride != null)
+            {
+                GetButtonOverride();
+                return;
+            }
+
             Selection.Clear();
             if (property.serializedObject.targetObject is not Component C) return;
             if (ValueType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);

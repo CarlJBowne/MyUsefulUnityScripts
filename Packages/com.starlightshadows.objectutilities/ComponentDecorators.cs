@@ -137,7 +137,11 @@ namespace SLS.ObjectUtilities
         static bool IsFieldResetable(FieldInfo f)
         {
             if (!IsSerializedField(f)) return false;
-            if (f.GetCustomAttributeInFrontOrBack<ComponentDecoratorBase>() == null) return false;
+            if (f.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>() != null) return false;
+            if (f.GetCustomAttributeInFrontOrBack<GetButtonAttribute>() != null) return false;
+            if (f.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>() != null) return false;
+            if (f.GetCustomAttributeInFrontOrBack<HideComponentAttribute>() != null) return false;
+            if (f.GetCustomAttributeInFrontOrBack<RequiredAttribute>() != null) return false;
             if (f.FieldType.IsAssignableTo<UnityEngine.Object>()) return true;
             if (f.FieldType.IsAssignableTo<IObjectWrapper>()) return true;
             if (f.FieldType.IsAssignableTo(typeof(List<>))) return true;
@@ -153,16 +157,13 @@ namespace SLS.ObjectUtilities
         }
     }
 
-    public class ComponentDecoratorBase : PropertyAttribute
-    {
-        public ComponentDecoratorBase() : base(true) { }
-    }
-
     /// <summary>
     /// Places this field into a custom header on any <see cref="MonoBehaviour"/>
     /// </summary>
-    public class HeaderComponentAttribute : ComponentDecoratorBase
+    public class HeaderComponentAttribute : PropertyAttribute
     {
+        public HeaderComponentAttribute() : base(true) => order = 30;
+
         public static void Reset(UnityEngine.Object target) => target.ResetComponents();
     }
 
@@ -170,18 +171,20 @@ namespace SLS.ObjectUtilities
     /// Adds a GetButton to this propertyDrawer for this Component. When clicked, it will attempt to acquire the component via a default or customized getter wizard. <br/>
     /// Basic Get Button functionality is also provided on <see cref="InlineComponentAttribute"/> and <see cref="HeaderComponentAttribute"/>, add this attribute for customization.
     /// </summary>
-    public class GetButtonAttribute : ComponentDecoratorBase
+    public class GetButtonAttribute : PropertyAttribute
     {
         public GetterOverrides Type;
         public string Data;
-        public GetButtonAttribute() : base() { }
-        public GetButtonAttribute(GetterOverrides type, string path) : base()
+        public GetButtonAttribute() : base(true) => order = 60;
+        public GetButtonAttribute(GetterOverrides type, string path) : base(true)
         {
             Type = type;
             Data = path;
+            order = 60;
         }
-        public GetButtonAttribute(string fullOverride) : base()
+        public GetButtonAttribute(string fullOverride) : base(true)
         {
+            order = 60;
             if (fullOverride.Contains("method:"))
             {
                 Data = fullOverride.Replace("method:", "");
@@ -223,55 +226,23 @@ namespace SLS.ObjectUtilities
             throw new Exception("Invalid Override Definition");
 
         }
-
-#if UNITY_EDITOR
-        public class ButtonElement : Button
-        {
-            public ButtonElement(Action clickAction) : base(clickAction) => Style();
-            public ButtonElement(Action clickAction, PropertyField prop) : base(clickAction)
-            {
-                Style();
-                prop.RegisterValueChangeCallback(ev => { this.Display(ev.changedProperty.objectReferenceValue == null); });
-            }
-            public ButtonElement(Action clickAction, ObjectField prop) : base(clickAction)
-            {
-                Style();
-                prop.RegisterValueChangedCallback(ev => { this.Display(ev.newValue == null); });
-            }
-
-            void Style()
-            {
-                text = "G";
-
-                style.width = 16;
-                style.height = 19;
-                style.marginLeft = 0;
-                style.marginRight = 0;
-                style.marginTop = 1;
-                style.marginBottom = 0;
-                style.paddingLeft = 2;
-                style.paddingRight = 2;
-                style.paddingTop = 0;
-                style.paddingBottom = 0;
-            }
-        }
-#endif
     }
 
     /// <summary>
     /// Marks this Component as required for Component Headers and Get Buttons.
     /// </summary>
-    public class RequiredAttribute : ComponentDecoratorBase { }
+    public class RequiredAttribute : PropertyAttribute { }
 
     /// <summary>
     /// Automatically hides the component this field references from the inspector. <br/>
     /// Requires use of <see cref="ComponentDecorators.Reset(MonoBehaviour)"/>
     /// </summary>
-    public class HideComponentAttribute : ComponentDecoratorBase
+    public class HideComponentAttribute : PropertyAttribute
     {
         public HideComponentAttribute(bool allowUnHide = false) : base()
         {
             this.allowUnHide = allowUnHide;
+            order = 40;
         }
 
         public bool allowUnHide { get; private set; }
@@ -280,9 +251,14 @@ namespace SLS.ObjectUtilities
     /// <summary>
     /// Displays the field as a sub-inspector inside of this inspector within a foldout. <br/>
     /// </summary>
-    public class InlineComponentAttribute : ComponentDecoratorBase
+    public class InlineComponentAttribute : PropertyAttribute
     {
-        public InlineComponentAttribute(bool lockReferenceField = false) : base() => this.lockReferenceField = lockReferenceField;
+        public InlineComponentAttribute(bool lockReferenceField = false) : base()
+        {
+            this.lockReferenceField = lockReferenceField;
+            order = 40;
+        }
+
         public bool lockReferenceField { get; private set; }
     }
 }

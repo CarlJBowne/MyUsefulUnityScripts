@@ -1,7 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using SLS.EditorUtilities;
+using SLS.ListUtilities.Editor;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -19,7 +20,8 @@ namespace SLS.ObjectUtilities.Editor
         public WrappedObjectField(SerializedProperty wrapperProperty, IObjectWrapper wrapper, string label = null)
             : this(ObjectWrapperEditorUtilities.FindObjectProperty(wrapperProperty),
                 wrapper == null ? throw new ArgumentNullException(nameof(wrapper)) : wrapper.TargetType,
-                wrapper.Domain, label) { }
+                wrapper.Domain, label)
+        { }
 
         public WrappedObjectField(SerializedProperty objectProperty, Type targetType,
             ObjectDomain domain, string label = null)
@@ -32,10 +34,11 @@ namespace SLS.ObjectUtilities.Editor
             objectType = typeof(UnityEngine.Object);
 
             SetValueWithoutNotify(objectProperty.objectReferenceValue);
+            this.TrackPropertyValue(objectProperty, property => SetValueWithoutNotify(property.objectReferenceValue));
             RegisterCallback<ChangeEvent<UnityEngine.Object>>(OnFieldValueChanged);
             RegisterCallback<DragUpdatedEvent>(OnDragUpdated, TrickleDown.TrickleDown);
             RegisterCallback<DragPerformEvent>(OnDragPerform, TrickleDown.TrickleDown);
-            pickerMenu = new ObjectPickerMenu(targetType, domain, onSelected: value => { SetValue(value); });
+            pickerMenu = new ObjectPickerMenu(targetType, domain, onSelected: NewValue => value = NewValue);
 
             VisualElement selector = this.Q<VisualElement>(classes: "unity-object-field__selector");
             if (selector != null)
@@ -99,11 +102,9 @@ namespace SLS.ObjectUtilities.Editor
             UnityEngine.Object target = null;
             if (value != null && !IObjectWrapper.TryGetTarget(domain, targetType, value, out target)) return false;
 
-            this.value = value;
-
-            //objectProperty.objectReferenceValue = target;
-            //objectProperty.serializedObject.ApplyModifiedProperties();
-            //SetValueWithoutNotify(target);
+            objectProperty.objectReferenceValue = target;
+            objectProperty.serializedObject.ApplyModifiedProperties();
+            SetValueWithoutNotify(target);
             return true;
         }
     }
@@ -113,33 +114,12 @@ namespace SLS.ObjectUtilities.Editor
     {
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
-            IObjectWrapper wrapper = GetWrapperValue(property) as IObjectWrapper;
-            if (wrapper == null)
-                throw new InvalidOperationException($"Unable to read the wrapper value at '{property.propertyPath}'.");
-            return new WrappedObjectField(property, wrapper, property.displayName);
-        }
-
-        static object GetWrapperValue(SerializedProperty property)
-        {
-            object value = property.serializedObject.targetObject;
-            foreach (string part in property.propertyPath.Split('.'))
-            {
-                if (part == "Array") continue;
-                if (part.StartsWith("data[", StringComparison.Ordinal))
-                {
-                    int index = int.Parse(part.Substring(5, part.Length - 6));
-                    value = ((System.Collections.IList)value)[index];
-                    continue;
-                }
-
-                FieldInfo field = null;
-                for (Type type = value.GetType(); type != null && field == null; type = type.BaseType)
-                    field = type.GetField(part, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-                if (field == null)
-                    throw new InvalidOperationException($"Unable to find field '{part}' while reading '{property.propertyPath}'.");
-                value = field.GetValue(value);
-            }
-            return value;
+            IObjectWrapper wrapper;
+            if (fieldInfo.FieldType.GetGenericArgument(typeof(IList<>)) is not Type arrayType) fieldInfo.GetAndActivate(property.serializedObject.targetObject, property, out wrapper);
+            else fieldInfo.GetAndActivateArrayElement(property.serializedObject.targetObject, property, out wrapper);
+            return wrapper == null
+                    ? throw new InvalidOperationException($"Unable to create the {fieldInfo.FieldType} wrapper at '{property.propertyPath}'.")
+                    : (VisualElement)new WrappedObjectField(property, wrapper, property.displayName);
         }
     }
 

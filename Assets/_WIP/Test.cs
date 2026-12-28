@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using SLS.ListUtilities;
-using System.Diagnostics;
 using SLS.ObjectUtilities;
 
 #if UNITY_EDITOR
@@ -12,11 +11,13 @@ public class Test : MonoBehaviour, ITestable
 {
     [HeaderComponent]
     public GameObject gameObjectDirect;
+    [HeaderComponent, InlineComponent]
+    public Collider Collider;
     [HeaderComponent]
-    public Prefab gameObjPrefab;
-    [HeaderComponent]
+    public Prefab gameObjPrefab = new();
+    [HeaderComponent, InlineComponent]
     public Interface<ITestable> interfaceRef;
-    [HeaderComponent]
+    [HeaderComponent, GetButton]
     public List<Component> componentList;
     [HeaderComponent]
     public HashedListS<Component> componentDicitonary;
@@ -26,6 +27,11 @@ public class Test : MonoBehaviour, ITestable
     public Polymorph.Single<PolymorphTest> polySingle;
     [HeaderComponent]
     public Polymorph.ListOf<PolymorphTest> polyList;
+
+    public void SOUP()
+    {
+        Debug.Log("AAA");
+    }
 }
 
 

@@ -36,7 +36,7 @@ namespace SLS.Physics3D.Editor
             VisualElement root = new();
 
             This = (MovementBody)target;
-            ComponentHeader header = new(This, root);
+            SLS.ObjectUtilities.Editor.HeaderComponentDrawer.ComponentHeader header = new(This, root);
             header.AddDirectlyTo(root);
 
             #region Create Serialized Objects
