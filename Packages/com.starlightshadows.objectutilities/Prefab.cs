@@ -149,21 +149,24 @@ namespace SLS.ObjectUtilities
     [System.Serializable]
     public class Prefab<T> : ObjectWrapper<T, ObjectDomains.Prefab> where T : class
     {
-        GameObject ValueHolder => (Value as Component).gameObject;
+        GameObject ValueHolder => Value is Component component ? component.gameObject : null;
 
         public Prefab() { }
 
         public Prefab(GameObject existingInstance) => TrySet(existingInstance);
 
+        public T PrefabComponent => Value;
+        public GameObject PrefabObject => ValueHolder;
+
         // Tries to ensure Value is resolved (Editor only or if addressable/other runtime resolver registered).
         public bool TryResolve()
         {
-            if (Value != null) return true;
+            if (ValueHolder != null) return true;
             // If Addressables are used in your project you could resolve here using Addressables.LoadAssetAsync<GameObject>(addressableKey)
             return false;
         }
 
-        // Synchronous instantiate (returns GameObject)
+        // Synchronous instantiate (returns the requested component on the instance).
         public T Instantiate(Transform parent = null)
         {
             if (!TryResolve())
@@ -253,7 +256,7 @@ namespace SLS.ObjectUtilities
         // Editor helpers for editing the prefab asset contents directly.
         public GameObject editableObject { get; private set; } = null;
         public bool opened { get; private set; } = false;
-        public string Path => PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot((Value as Component).gameObject);
+        public string Path => PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(ValueHolder);
 
 
         public void Open()
@@ -282,6 +285,92 @@ namespace SLS.ObjectUtilities
         }
 
 #endif
+    }
+
+    [System.Serializable]
+    public class SpawnablePrefab : Prefab<Spawnable>
+    {
+        public SpawnablePrefab() { }
+        public SpawnablePrefab(GameObject existingInstance) : base(existingInstance) { }
+
+        public new Spawnable Instantiate(Transform parent = null)
+        {
+            if (!TryResolve())
+            {
+                Debug.LogError("SpawnablePrefab.Instantiate: cannot resolve prefab asset.");
+                return null;
+            }
+            return Spawnable.Instantiate(PrefabObject, parent);
+        }
+
+        public new Spawnable Instantiate(Vector3 position, Quaternion rotation = default, Transform parent = null)
+        {
+            Spawnable instance = Instantiate(parent);
+            if (instance != null) instance.transform.SetPositionAndRotation(position, rotation);
+            return instance;
+        }
+    }
+
+    [System.Serializable]
+    public class SpawnablePrefab<T> : Prefab<T> where T : Component
+    {
+        public SpawnablePrefab() { }
+        public SpawnablePrefab(GameObject existingInstance) : base(existingInstance) { }
+
+        public Spawnable PrefabSpawnable => PrefabObject != null ? PrefabObject.GetComponent<Spawnable>() : null;
+
+        public override bool TryGetTarget(UnityEngine.Object value, out UnityEngine.Object target)
+        {
+            if (!base.TryGetTarget(value, out target)) return false;
+            GameObject prefabObject = target is Component component ? component.gameObject : null;
+            if (prefabObject != null && prefabObject.GetComponent<Spawnable>() != null) return true;
+            target = null;
+            return false;
+        }
+
+        public new SpawnablePrefabInstance<T> Instantiate(Transform parent = null)
+        {
+            if (!TryResolve())
+            {
+                Debug.LogError("SpawnablePrefab.Instantiate: cannot resolve prefab asset.");
+                return default;
+            }
+            return CreateInstance(SLS.ObjectUtilities.Spawnable.Instantiate(PrefabObject, parent));
+        }
+
+        public new SpawnablePrefabInstance<T> Instantiate(Vector3 position, Quaternion rotation = default, Transform parent = null)
+        {
+            SpawnablePrefabInstance<T> instance = Instantiate(parent);
+            if (instance.Spawnable != null) instance.Spawnable.transform.SetPositionAndRotation(position, rotation);
+            return instance;
+        }
+
+        SpawnablePrefabInstance<T> CreateInstance(Spawnable spawnable)
+        {
+            T component = spawnable != null ? spawnable.GetComponent<T>() : null;
+            if (spawnable == null || component == null)
+            {
+                if (spawnable != null) UnityEngine.Object.Destroy(spawnable.gameObject);
+                throw new InvalidOperationException($"Instantiated prefab '{PrefabObject.name}' is missing required component '{typeof(T).Name}' or '{nameof(Spawnable)}'.");
+            }
+            return new SpawnablePrefabInstance<T>(spawnable, component);
+        }
+    }
+
+    [System.Serializable]
+    public readonly struct SpawnablePrefabInstance<T> where T : Component
+    {
+        public Spawnable Spawnable { get; }
+        public T Component { get; }
+        public GameObject GameObject => Spawnable != null ? Spawnable.gameObject : null;
+
+        public SpawnablePrefabInstance(Spawnable spawnable, T component)
+        {
+            Spawnable = spawnable ?? throw new ArgumentNullException(nameof(spawnable));
+            Component = component ?? throw new ArgumentNullException(nameof(component));
+        }
+
+        public static implicit operator T(SpawnablePrefabInstance<T> instance) => instance.Component;
     }
 
 }

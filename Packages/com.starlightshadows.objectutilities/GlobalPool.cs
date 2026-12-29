@@ -19,7 +19,7 @@ namespace SLS.ObjectUtilities
         public static bool initialized { private set; get; }
 
         static Dictionary<string, ObjectPool> dictionary_string = new();
-        static Dictionary<Spawnable, ObjectPool> dictionary_prefab = new();
+        static Dictionary<GameObject, ObjectPool> dictionary_prefab = new();
 
         public List<ObjectPool> serializedPools = new();
 
@@ -44,30 +44,33 @@ namespace SLS.ObjectUtilities
 
         void Update()
         {
-            basicEnemyBullet.Update(Time.deltaTime);
-            for (int i = 0; i < serializedPools.Count; i++) serializedPools[i].Update(Time.deltaTime);
+            basicEnemyBullet?.Update(Time.deltaTime);
+            for (int i = 0; i < serializedPools.Count; i++) serializedPools[i]?.Update(Time.deltaTime);
         }
 
         public override void OnDeload()
         {
             initialized = false;
             UpdateProxy.OnUpdate -= Update;
-            foreach (var pool in serializedPools) pool.Cleanup();
+            basicEnemyBullet?.Cleanup();
+            foreach (var pool in serializedPools) pool?.Cleanup();
+            dictionary_string.Clear();
+            dictionary_prefab.Clear();
         }
 
 
         private void InitPoolGlobally(ObjectPool item)
         {
-            if (item.prefab == null) return;
+            if (item == null || item.prefab == null || item.prefab.PrefabObject == null) return;
             item.Initialize();
-            if (!string.IsNullOrEmpty(item.name)) dictionary_string.Add(item.name, item);
-            dictionary_prefab.Add(item.prefab, item);
+            if (!string.IsNullOrEmpty(item.name)) dictionary_string[item.name] = item;
+            dictionary_prefab[item.prefab.PrefabObject] = item;
         }
 
         public static void UnloadAllPools()
         {
             if (!initialized) return;
-            foreach (var pool in Get.serializedPools) pool.DisableAll();
+            foreach (var pool in Get.serializedPools) pool?.DisableAll();
         }
 
         public static ObjectPool GetPool(string poolName)
@@ -78,10 +81,9 @@ namespace SLS.ObjectUtilities
         }
         public static ObjectPool GetPool(Spawnable prefab)
         {
-            if (!initialized) return null;
-            if (dictionary_prefab.TryGetValue(prefab, out ObjectPool pool)) return pool;
+            if (!initialized || prefab == null) return null;
+            if (dictionary_prefab.TryGetValue(prefab.gameObject, out ObjectPool pool)) return pool;
             return null;
-
         }
 
         public List<ObjectPool> ALLGlobalPools()
@@ -112,7 +114,7 @@ namespace SLS.ObjectUtilities
                 if (Pool != null)
                 {
                     pool = Pool;
-                    prefab = Pool.prefab;
+                    prefab = Pool.prefab != null ? Pool.prefab.PrefabComponent : null;
                 }
                 else if (Prefab != null) prefab = Prefab;
                 if (Owner != null) owner = Owner;
@@ -121,19 +123,25 @@ namespace SLS.ObjectUtilities
             public void Initialize()
             {
                 if (initialized) return;
-                pool = GetPool(prefab);
-                pool.Initialize();
-                initialized = true;
-            }
+                if (pool == null) pool = GetPool(prefab);
+                if (pool == null)
+                {
+                    Debug.LogError($"GlobalPool.Client: no pool is registered for prefab '{prefab}'.");
+                        return;
+                    }
+                    pool.Initialize();
+                    initialized = true;
+                }
 
-            public Spawnable Pump(Placement? placement = null)
-            {
-                if (!initialized) Initialize();
-                if (!placement.HasValue) placement = muzzle;
-                var res = pool.Pump(placement.Value);
-                onPumpInstance?.Invoke(res);
-                res.currentClient = owner;
-                return res;
+                public Spawnable Pump(Placement? placement = null)
+                {
+                    if (!initialized) Initialize();
+                    if (pool == null) return null;
+                    if (!placement.HasValue) placement = muzzle;
+                    Spawnable res = pool.Pump(placement.Value);
+                    onPumpInstance?.Invoke(res);
+                    if (res != null) res.currentClient = owner;
+                    return res;
             }
 
 #if UNITY_EDITOR
@@ -274,9 +282,11 @@ namespace SLS.ObjectUtilities
                     GenericDropdownMenu menu = new();
                     foreach (var pool in poolList)
                     {
-                        menu.AddItem(pool.name, prefabProp.objectReferenceValue == pool.prefab, () =>
+                        Spawnable poolPrefab = pool != null && pool.prefab != null ? pool.prefab.PrefabComponent : null;
+                        if (poolPrefab == null) continue;
+                        menu.AddItem(pool.name, prefabProp.objectReferenceValue == poolPrefab, () =>
                         {
-                            prefabProp.objectReferenceValue = pool.prefab;
+                            prefabProp.objectReferenceValue = poolPrefab;
                             property?.serializedObject?.ApplyModifiedProperties();
                         });
                     }

@@ -74,11 +74,7 @@ namespace SLS.ObjectUtilities
         public event Action onDeactivate;
 
         #region Alterations Management
-        public void SetAlterations(Action addedUnoder)
-        {
-            if (addedUnoder is null) return;
-            alterationsUndoer += addedUnoder;
-        }
+        public void SetAlterations(Action addedUnoder) => alterationsUndoer += addedUnoder;
         public void ResetAlterations()
         {
             alterationsUndoer?.Invoke();

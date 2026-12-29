@@ -15,21 +15,23 @@ namespace SLS.ObjectUtilities.Editor
         readonly SerializedProperty objectProperty;
         readonly Type targetType;
         readonly ObjectDomain domain;
+        readonly IObjectWrapper objectWrapper;
         ObjectPickerMenu pickerMenu;
 
         public WrappedObjectField(SerializedProperty wrapperProperty, IObjectWrapper wrapper, string label = null)
             : this(ObjectWrapperEditorUtilities.FindObjectProperty(wrapperProperty),
                 wrapper == null ? throw new ArgumentNullException(nameof(wrapper)) : wrapper.TargetType,
-                wrapper.Domain, label)
+                wrapper.Domain, label, wrapper)
         { }
 
         public WrappedObjectField(SerializedProperty objectProperty, Type targetType,
-            ObjectDomain domain, string label = null)
+            ObjectDomain domain, string label = null, IObjectWrapper objectWrapper = null)
             : base(label ?? (targetType == null ? null : targetType.Name))
         {
             this.objectProperty = objectProperty ?? throw new ArgumentNullException(nameof(objectProperty));
             this.targetType = IObjectWrapper.ValidateTargetType(targetType);
             this.domain = domain;
+            this.objectWrapper = objectWrapper;
             allowSceneObjects = domain is ObjectDomain.Any or ObjectDomain.Instance;
             objectType = typeof(UnityEngine.Object);
 
@@ -39,6 +41,7 @@ namespace SLS.ObjectUtilities.Editor
             RegisterCallback<DragUpdatedEvent>(OnDragUpdated, TrickleDown.TrickleDown);
             RegisterCallback<DragPerformEvent>(OnDragPerform, TrickleDown.TrickleDown);
             pickerMenu = new ObjectPickerMenu(targetType, domain, onSelected: NewValue => value = NewValue);
+            if (objectWrapper != null) pickerMenu.CandidateFilter = objectWrapper.CanAccess;
 
             VisualElement selector = this.Q<VisualElement>(classes: "unity-object-field__selector");
             if (selector != null)
@@ -85,8 +88,13 @@ namespace SLS.ObjectUtilities.Editor
         {
             UnityEngine.Object[] draggedObjects = DragAndDrop.objectReferences;
             return draggedObjects.Length == 1 && draggedObjects[0] != null &&
-                   IObjectWrapper.TryGetTarget(domain, targetType, draggedObjects[0], out _);
+                   TryGetTarget(draggedObjects[0], out _);
         }
+
+        bool TryGetTarget(UnityEngine.Object value, out UnityEngine.Object target) =>
+            objectWrapper != null
+                ? objectWrapper.TryGetTarget(value, out target)
+                : IObjectWrapper.TryGetTarget(domain, targetType, value, out target);
 
         void OnFieldValueChanged(ChangeEvent<UnityEngine.Object> evt)
         {
@@ -100,7 +108,7 @@ namespace SLS.ObjectUtilities.Editor
         bool SetValue(UnityEngine.Object value)
         {
             UnityEngine.Object target = null;
-            if (value != null && !IObjectWrapper.TryGetTarget(domain, targetType, value, out target)) return false;
+            if (value != null && !TryGetTarget(value, out target)) return false;
 
             objectProperty.objectReferenceValue = target;
             objectProperty.serializedObject.ApplyModifiedProperties();

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 using UnityEditor.Experimental.GraphView;
 using SLS.EditorUtilities;
@@ -24,7 +25,18 @@ namespace SLS.ObjectUtilities
     public class ObjectPool
     {
         [field: SerializeField] public string name { protected set; get; }
-        [field: SerializeField] public Spawnable prefab { protected set; get; }
+        [SerializeField] SpawnablePrefab prefabWrapper;
+        [SerializeField, HideInInspector, FormerlySerializedAs("<prefab>k__BackingField")] Spawnable legacyPrefab;
+        public SpawnablePrefab prefab
+        {
+            get
+            {
+                if (prefabWrapper == null && legacyPrefab != null)
+                    prefabWrapper = new SpawnablePrefab(legacyPrefab.gameObject);
+                return prefabWrapper;
+            }
+            protected set => prefabWrapper = value;
+        }
         [field: SerializeField] public int initialSize { protected set; get; } = 5;
         [field: SerializeField] public bool canGrow { protected set; get; } = true;
         [field: SerializeField] public float autoDisableTime { protected set; get; } = -1;
@@ -48,11 +60,11 @@ namespace SLS.ObjectUtilities
         public Action<Spawnable> onInstanceDisable;
         public Action onFailedPump;
 
-        public static ObjectPool NEW(Spawnable prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false)
+        public static ObjectPool NEW(SpawnablePrefab prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false)
         {
             ObjectPool This = new();
             This.prefab = prefab;
-            This.initialSize = initialSize;
+            This.initialSize = Math.Max(0, initialSize);
             This.canGrow = canGrow;
             This.autoDisableTime = autoDisableTime;
             This.parentOverride = poolParentOverride;
@@ -60,10 +72,18 @@ namespace SLS.ObjectUtilities
             return This;
         }
 
+        public static ObjectPool NEW(Spawnable prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false) =>
+            NEW(prefab != null ? new SpawnablePrefab(prefab.gameObject) : null, initialSize, canGrow, autoDisableTime, poolParentOverride, orphanOnDestroy);
+
         public virtual void Initialize(bool Instant = false)
         {
             if (initialized || initializing) return;
-            if (Instant) for (int i = 0; i < initialSize; i++) NewInstance();
+            if (Instant)
+            {
+                initializing = true;
+                for (int i = 0; i < initialSize; i++) NewInstance();
+                CompleteInitialization();
+            }
             else
             {
                 initializing = true;
@@ -73,30 +93,36 @@ namespace SLS.ObjectUtilities
 
         protected virtual IEnumerator InitializeEnum()
         {
+            initializing = true;
             yield return NewInstanceEnum(initialSize);
-            initialized = true;
-            initializing = false;
-            onInitialize?.Invoke(this);
-            currentIndex = pooledObjects - 1; // Set to end of the list so that the first Pooling will use index 0.
+            CompleteInitialization();
         }
 
-        protected virtual void NewInstance()
+        void CompleteInitialization()
         {
-            if (prefab == null) return;
-            // Use the Spawnable.Instantiate API which expects a GameObject and a client (we pass poolParent as client)
-            Spawnable poolable = Spawnable.Instantiate(prefab.gameObject, poolParent);
+            initialized = true;
+            initializing = false;
+            currentIndex = pooledObjects - 1;
+            onInitialize?.Invoke(this);
+        }
+
+        protected virtual Spawnable CreatePooledInstance() => prefab != null ? prefab.Instantiate(poolParent) : null;
+
+        protected virtual Spawnable NewInstance()
+        {
+            if (prefab == null || !prefab.TryResolve()) return null;
+            Spawnable poolable = CreatePooledInstance();
             AfterNewInstance(poolable);
+            return poolable;
         }
 
         protected virtual IEnumerator NewInstanceEnum(int count = 1)
         {
-            if (prefab == null) yield break;
+            if (prefab == null || !prefab.TryResolve()) yield break;
 
             for (int i = 0; i < count; i++)
             {
-                Spawnable poolable = Spawnable.Instantiate(prefab.gameObject, poolParent);
-                AfterNewInstance(poolable);
-                // Spread creations across frames to avoid hitches
+                AfterNewInstance(CreatePooledInstance());
                 if (i % 4 == 1) yield return null;
             }
 
@@ -121,79 +147,64 @@ namespace SLS.ObjectUtilities
                 onInstanceDisable?.Invoke(newInstance);
             };
 
-            // If the spawnable starts as Prefab, ensure it's set to Inactive so pool can reuse it.
-            if (newInstance.IsPrefab) newInstance.Despawn();
+            if (newInstance.Active) newInstance.Despawn();
         }
 
 
 
         public void Update(float delta)
         {
-            if (autoDisableTime > 0)
+            if (autoDisableTime <= 0) return;
+            float currentTime = Time.time;
+            for (int i = 0; i < poolList.Count; i++)
             {
-                for (int i = 0; i < poolList.Count; i++)
-                {
-                    var s = poolList[i];
-                    if (s == null) continue;
-                    if (!s.Ready && s.spawnTime + autoDisableTime <= delta)
-                    {
-                        s.Despawn();
-                    }
-                }
+                Spawnable spawnable = poolList[i];
+                if (spawnable != null && !spawnable.Ready && spawnable.spawnTime + autoDisableTime <= currentTime)
+                    spawnable.Despawn();
             }
         }
 
         protected void IncrementSelection()
         {
-            currentIndex++;
-            if (currentIndex >= pooledObjects) currentIndex = 0;
+            if (pooledObjects == 0)
+            {
+                currentIndex = 0;
+                return;
+            }
+            currentIndex = (currentIndex + 1) % pooledObjects;
+        }
+
+        int FindReadyInstance()
+        {
+            int count = poolList.Count;
+            if (count == 0) return -1;
+            int start = currentIndex >= 0 && currentIndex < count ? currentIndex : count - 1;
+            for (int offset = 1; offset <= count; offset++)
+            {
+                int index = (start + offset) % count;
+                if (poolList[index] != null && poolList[index].Ready)
+                {
+                    currentIndex = index;
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        protected virtual Spawnable GetReadyInstance()
+        {
+            if (FindReadyInstance() >= 0) return poolList[currentIndex];
+            if (!canGrow) return null;
+            Spawnable newInstance = NewInstance();
+            if (newInstance != null) currentIndex = poolList.Count - 1;
+            return newInstance;
         }
 
         public Spawnable Pump(Placement placement)
         {
-            if (!initialized) Initialize();
+            if (!initialized && !initializing) Initialize(Instant: true);
 
-            IncrementSelection();
-
-            //FindNext Instance
-            Spawnable instance = null;
-            if (poolList.Count == 0)
-            {
-                if (canGrow)
-                {
-                    NewInstance();
-                    currentIndex = pooledObjects - 1;
-                }
-            }
-
-            if (poolList.Count > 0)
-            {
-                if (poolList[currentIndex].Ready) instance = poolList[currentIndex];
-                else if (activeObjects >= pooledObjects)
-                {
-                    if (canGrow)
-                    {
-                        NewInstance();
-                        currentIndex = pooledObjects - 1;
-                        instance = poolList[currentIndex];
-                    }
-                }
-                else
-                {
-                    int safetyCounter = 0;
-                    int maxSafety = Math.Max(1, initialSize) * 1000;
-                    while (!poolList[currentIndex].Ready)
-                    {
-                        IncrementSelection();
-                        safetyCounter++;
-                        if (safetyCounter > maxSafety) break;
-                    }
-
-                    if (poolList[currentIndex].Ready)
-                        instance = poolList[currentIndex];
-                }
-            }
-
+            Spawnable instance = GetReadyInstance();
             if (instance != null && instance.Ready)
             {
                 onPreInstanceEnable?.Invoke(instance);
@@ -217,46 +228,24 @@ namespace SLS.ObjectUtilities
             Enum().Begin();
             IEnumerator Enum()
             {
-                if (!initialized) yield return InitializeEnum();
-
-                IncrementSelection();
-
-                //FindNext Instance
-                Spawnable instance = null;
-                if (poolList.Count == 0)
+                if (!initialized)
                 {
-                    if (canGrow)
+                    if (initializing)
                     {
-                        yield return NewInstanceEnum(1);
-                        currentIndex = pooledObjects - 1;
-                        instance = poolList[currentIndex];
+                        while (initializing) yield return null;
                     }
+                    else yield return InitializeEnum();
                 }
-                else
-                {
-                    if (poolList[currentIndex].Ready) instance = poolList[currentIndex];
-                    else if (activeObjects >= pooledObjects)
-                    {
-                        if (canGrow)
-                        {
-                            yield return NewInstanceEnum(1);
-                            currentIndex = pooledObjects - 1;
-                            instance = poolList[currentIndex];
-                        }
-                    }
-                    else
-                    {
-                        int safetyCounter = 0;
-                        int maxSafety = Math.Max(1, initialSize) * 1000;
-                        while (!poolList[currentIndex].Ready)
-                        {
-                            IncrementSelection();
-                            safetyCounter++;
-                            if (safetyCounter > maxSafety) break;
-                        }
 
-                        if (poolList[currentIndex].Ready)
-                            instance = poolList[currentIndex];
+                Spawnable instance = FindReadyInstance() >= 0 ? poolList[currentIndex] : null;
+                if (instance == null && canGrow)
+                {
+                    int countBeforeGrowth = poolList.Count;
+                    yield return NewInstanceEnum(1);
+                    if (poolList.Count > countBeforeGrowth)
+                    {
+                        currentIndex = poolList.Count - 1;
+                        instance = poolList[currentIndex];
                     }
                 }
 
@@ -291,21 +280,17 @@ namespace SLS.ObjectUtilities
         public virtual void Cleanup()
         {
             initialized = false;
+            initializing = false;
             activeObjects = 0;
             currentIndex = 0;
-            activeObjects = 0;
             for (int i = poolList.Count - 1; i >= 0; i--)
             {
-                if (poolList[i] == null) return;
-                if (orphanOnDestroy) UnityEngine.Object.Destroy(poolList[i]);
-                else
-                {
-                    poolList[i].Despawn();
-                    if (poolList[i].gameObject != null) UnityEngine.Object.Destroy(poolList[i].gameObject);
-                    onFailedPump?.Invoke();
-                    //result?.Invoke(null); //Not sure what the hell this is.
-                }
+                Spawnable spawnable = poolList[i];
+                if (spawnable == null) continue;
+                if (orphanOnDestroy) spawnable.transform.SetParent(null, true);
+                else UnityEngine.Object.Destroy(spawnable.gameObject);
             }
+            poolList.Clear();
         }
 
 
@@ -319,6 +304,13 @@ namespace SLS.ObjectUtilities
 
             public override VisualElement CreatePropertyGUI(SerializedProperty property)
             {
+                ObjectPool pool;
+                if (fieldInfo.FieldType.GetGenericArgument(typeof(IList<>)) is not Type)
+                    fieldInfo.GetAndActivate(property.serializedObject.targetObject, property, out pool);
+                else
+                    fieldInfo.GetAndActivateArrayElement(property.serializedObject.targetObject, property, out pool);
+                _ = pool.prefab;
+
                 VisualElement root = new();
 
                 SerializedProperty initSizeProp = property.FindBackingFieldRelative(nameof(initialSize));
@@ -332,7 +324,7 @@ namespace SLS.ObjectUtilities
                     label.style.unityTextAlign = TextAnchor.MiddleLeft;
                 });
 
-                new PropertyField(property.FindBackingFieldRelative(nameof(prefab)), "").AddTo(label, t =>
+                new PropertyField(property.FindPropertyRelative(nameof(prefabWrapper)), "").AddTo(label, t =>
                 {
                     t.style.unityTextAlign = TextAnchor.UpperLeft;
                     t.style.minWidth = Length.Percent(75);
@@ -402,13 +394,11 @@ namespace SLS.ObjectUtilities
     [System.Serializable, Inspectable]
     public class ObjectPool<T> : ObjectPool where T : MonoBehaviour
     {
-        [NonSerialized] private List<T> componentList = new();
-
-        public static new ObjectPool<T> NEW(Spawnable prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false)
+        public static ObjectPool<T> NEW(SpawnablePrefab<T> prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false)
         {
             ObjectPool<T> This = new();
-            This.prefab = prefab;
-            This.initialSize = initialSize;
+            This.prefab = prefab != null && prefab.PrefabObject != null ? new SpawnablePrefab(prefab.PrefabObject) : null;
+            This.initialSize = Math.Max(0, initialSize);
             This.canGrow = canGrow;
             This.autoDisableTime = autoDisableTime;
             This.parentOverride = poolParentOverride;
@@ -416,36 +406,55 @@ namespace SLS.ObjectUtilities
             return This;
         }
 
-        protected override void AfterNewInstance(Spawnable newInstance)
+        public static new ObjectPool<T> NEW(SpawnablePrefab prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false)
         {
-            base.AfterNewInstance(newInstance);
-            if (newInstance.TryGetComponent(out T comp)) componentList.Add(comp);
+            ObjectPool<T> This = new();
+            This.prefab = prefab;
+            This.initialSize = Math.Max(0, initialSize);
+            This.canGrow = canGrow;
+            This.autoDisableTime = autoDisableTime;
+            This.parentOverride = poolParentOverride;
+            This.orphanOnDestroy = orphanOnDestroy;
+            return This;
         }
 
-        public new T Pump(Placement placement) => base.Pump(placement) ? componentList[currentIndex] : null;
+        public static new ObjectPool<T> NEW(Spawnable prefab, int initialSize = 5, bool canGrow = true, float autoDisableTime = -1, Transform poolParentOverride = null, bool orphanOnDestroy = false) =>
+            NEW(prefab != null ? new SpawnablePrefab<T>(prefab.gameObject) : null, initialSize, canGrow, autoDisableTime, poolParentOverride, orphanOnDestroy);
+
+        protected override Spawnable CreatePooledInstance()
+        {
+            if (prefab == null || prefab.PrefabObject == null) return null;
+            return new SpawnablePrefab<T>(prefab.PrefabObject).Instantiate(poolParent).Spawnable;
+        }
+
+        public new T Pump(Placement placement)
+        {
+            Spawnable spawnable = base.Pump(placement);
+            return spawnable != null ? spawnable.GetComponent<T>() : null;
+        }
+
         public Spawnable PumpBase(Placement placement) => base.Pump(placement);
 
         public bool Pump(out T result, Placement placement)
         {
-            if (Pump(out Spawnable p, placement))
-            {
-                result = componentList[currentIndex];
-                return true;
-            }
-            else
-            {
-                result = null;
-                return false;
-            }
+            result = Pump(placement);
+            return result != null;
         }
+
         public bool Pump(out Spawnable resultP, out T resultT, Placement placement)
         {
-            var result = base.Pump(out resultP, placement);
-            resultT = componentList[currentIndex];
+            bool result = base.Pump(out resultP, placement);
+            resultT = resultP != null ? resultP.GetComponent<T>() : null;
             return result;
         }
-        public void Pump(Action<Spawnable, T> result, Placement placement) => base.Pump(P => { result?.Invoke(P, componentList[currentIndex]); }, placement);
-        public T GetCurrentIndexComponent() => componentList[currentIndex];
+
+        public void Pump(Action<Spawnable, T> result, Placement placement) =>
+            base.Pump(spawnable => result?.Invoke(spawnable, spawnable != null ? spawnable.GetComponent<T>() : null), placement);
+
+        public T GetCurrentIndexComponent() =>
+            currentIndex >= 0 && currentIndex < poolList.Count && poolList[currentIndex] != null
+                ? poolList[currentIndex].GetComponent<T>()
+                : null;
 
     }
 }

@@ -9,13 +9,7 @@ using SLS.ObjectUtilities;
 
 public class Test : MonoBehaviour, ITestable
 {
-    [GetButton]
-    public DictionaryS<GameObject, Component> comps;
-
-    public void SOUP()
-    {
-        Debug.Log("AAA");
-    }
+    public ObjectPool pool;
 }
 
 
