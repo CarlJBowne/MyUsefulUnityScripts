@@ -667,6 +667,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1134333615}
   - component: {fileID: 1134333616}
+  - component: {fileID: 1134333617}
   m_Layer: 0
   m_Name: GameObject
   m_TagString: Untagged
@@ -702,16 +703,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Test
   gameObjectDirect: {fileID: 1134333614}
+  Collider: {fileID: 1134333617}
   gameObjPrefab:
-    serializedObject: {fileID: 0}
+    serializedObject: {fileID: 2654313631129108730, guid: 7e7b7bce86e462a44b3f5bcdf10079ee, type: 3}
   interfaceRef:
-    serializedObject: {fileID: 0}
+    serializedObject: {fileID: 1134333616}
   componentList:
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 1134333615}
+  - {fileID: 1134333616}
+  - {fileID: 1134333617}
   componentDicitonary:
     <serializedValues>k__BackingField: []
     <serializedKeys>k__BackingField: []
@@ -727,6 +727,27 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
+--- !u!65 &1134333617
+BoxCollider:
+  m_ObjectHideFlags: 2
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1134333614}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &1612807757
 GameObject:
   m_ObjectHideFlags: 0

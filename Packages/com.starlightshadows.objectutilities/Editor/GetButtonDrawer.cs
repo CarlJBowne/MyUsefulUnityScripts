@@ -91,19 +91,38 @@ namespace SLS.ObjectUtilities.Editor
                             if (wizard.Get(property.serializedObject.targetObject, out List<UnityEngine.Object> results))
                                 foreach (var item in results)
                                     collection.Add(item);
+                            property.serializedObject.ApplyModifiedProperties();
                         })
                         {
                             style = { marginRight = 20f }
                         });
             }
+            else if (main[0] is SerializedDictionaryDrawer dictionaryDrawer)
+            {
+                IDictionary dict = fieldInfo.GetValue(property.serializedObject.targetObject) as IDictionary;
+                Type keyType = fieldType.GetGenericArgument(typeof(IDictionary<,>), 1);
+                dictionaryDrawer.GetButton.clicked -= dictionaryDrawer.GetButtonFunction;
+                dictionaryDrawer.GetButton.Display(true);
+                dictionaryDrawer.GetButton.clicked += () =>
+                {
+                    if (wizard.Get(property.serializedObject.targetObject, out List<UnityEngine.Object> results))
+                        dict.Populate(results);
+                    property.serializedObject.ApplyModifiedProperties();
+                    property.serializedObject.Update();
+                    dictionaryDrawer.Populate();
+                };
+            }
             else if (main[0] is SuperListSerial superList)
             {
                 superList.GetButton.clicked -= superList.GetButtonFunction;
                 superList.GetButton.Display(true);
-                superList.GetButton.clicked += () => 
+                superList.GetButton.clicked += () =>
                 {
-                    if(wizard.Get(property.serializedObject.targetObject, out List<UnityEngine.Object> results)) 
-                        (collection as IWrappedList).TryPopulate(results);
+                    if (wizard.Get(property.serializedObject.targetObject, out List<UnityEngine.Object> results))
+                        collection.Populate(results);
+                    property.serializedObject.ApplyModifiedProperties();
+                    property.serializedObject.Update();
+                    superList.Populate();
                 };
             }
         }

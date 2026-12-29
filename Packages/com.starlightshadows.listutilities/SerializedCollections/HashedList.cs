@@ -99,7 +99,7 @@ namespace SLS.ListUtilities
             else return false;
         }
 
-        public T this[int hash]
+        new public T this[int hash]
         {
             get => Get(hash);
             set
@@ -126,11 +126,8 @@ namespace SLS.ListUtilities
             serializedHashes.Add(name.Hash());
             serializedValues.Add(value);
         }
-        protected override void OnAddKeyAndValue()
-        {
-            serializedHashes.Add(serializedKeys[^1].Hash());
-        }
-        public void Add(T value)
+        protected override void OnAddKeyAndValue() => serializedHashes.Add(serializedKeys[^1].Hash());
+        new public void Add(T value)
         {
             if (IsReadOnly) return;
             Guid G = Guid.NewGuid();

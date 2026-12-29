@@ -62,17 +62,10 @@ namespace SLS.ListUtilities
         public bool IsReadOnly => ((IList)serializedValues).IsReadOnly;
 
         object IList.this[int index] { get => ((IList)serializedValues)[index]; set => ((IList)serializedValues)[index] = value; }
-
-        public void TryPopulate<I>(List<I> input)
-        {
-            if (input.Count == 0 || typeof(I) != typeof(T)) return;
-            for (int i = 0; i < input.Count; i++) Add(input[i]);
-        }
     }
 
     public interface IWrappedList
     {
         public int Count { get; }
-        public void TryPopulate<I>(List<I> input);
     }
 }

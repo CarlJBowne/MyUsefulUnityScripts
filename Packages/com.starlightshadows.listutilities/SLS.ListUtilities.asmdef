@@ -1,7 +1,9 @@
 {
     "name": "SLS.ListUtilities",
     "rootNamespace": "SLS.ListUtilities",
-    "references": [],
+    "references": [
+        "GUID:a769e02df78665d46a5cdcae4de975d9"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

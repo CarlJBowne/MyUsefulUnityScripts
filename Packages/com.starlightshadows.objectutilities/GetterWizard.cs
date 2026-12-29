@@ -339,9 +339,9 @@ namespace SLS.ObjectUtilities
             return result.Count > 0;
         }
 
-        public bool Get(UnityEngine.Object context, out UnityEngine.Object result) => 
+        public bool Get(UnityEngine.Object context, out UnityEngine.Object result) =>
             context is Component C ? Get(C, out result) : Get(context as ScriptableObject, out result);
-        public bool Get(UnityEngine.Object context, out List<UnityEngine.Object> result) => 
+        public bool Get(UnityEngine.Object context, out List<UnityEngine.Object> result) =>
             context is Component C ? Get(C, out result) : Get(context as ScriptableObject, out result);
 
         Type FindType
@@ -679,4 +679,73 @@ namespace SLS.ObjectUtilities
         AutoAdd
     }
 
+    public static class Xtensions_List_Populators
+    {
+        public static void Populate(this IList target, IList values)
+        {
+            if(target is IDictionary d)
+            {
+                d.Populate(values);
+                return;
+            }
+
+            Type targetType = target.GetType().GetGenericArgument(typeof(IList<>));
+            if (!targetType.Is<IObjectWrapper>()) foreach (var item in values) target.Add(item);
+            else foreach (var item in values)
+            {
+                IObjectWrapper newWrapper = Activator.CreateInstance(targetType) as IObjectWrapper;
+                if (newWrapper == null) continue;
+                if (!newWrapper.TrySet(item as UnityEngine.Object)) continue;
+                target.Add(newWrapper);
+            }
+        }
+        public static void Populate(this IDictionary target, IList values)
+        {
+            Type targetType = target.GetType().GetGenericArgument(typeof(IDictionary<,>), 1);
+            Type keyType = target.GetType().GetGenericArgument(typeof(IDictionary<,>));
+
+            foreach (var item in values)
+            {
+                if (keyType == typeof(GameObject))
+                {
+                    object input = Value(item);
+                    if (input == null || item is not Component C) continue;
+                    target.Add(C.gameObject, input);
+                }
+                else if (keyType == typeof(UnityEngine.Object))
+                {
+                    object input = Value(item);
+                    if (input == null) continue;
+                    if (item is Component C) target.Add(C.gameObject, input);
+                    else if (item is ScriptableObject S) target.Add(S, input);
+                    else continue;
+                }
+                else if (keyType == typeof(ScriptableObject))
+                {
+                    object input = Value(item);
+                    if (input == null || item is not ScriptableObject S) continue;
+                    target.Add(S, input);
+                }
+                else if (keyType == typeof(string))
+                {
+                    object input = Value(item);
+                    if (input == null) continue;
+                    if (item is Component C) target.Add(C.gameObject.name, input);
+                    else if (item is ScriptableObject S) target.Add(S.name, input);
+                    else continue;
+                }
+
+                object Value(object input)
+                {
+                    if (targetType.Is<IObjectWrapper>())
+                    {
+                        IObjectWrapper wrapper = Activator.CreateInstance(targetType) as IObjectWrapper;
+                        if (!wrapper.TrySet(input as UnityEngine.Object)) return null;
+                        return wrapper;
+                    }
+                    else return input;
+                }
+            }
+        }
+    }
 }

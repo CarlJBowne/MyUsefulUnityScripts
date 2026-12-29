@@ -14,7 +14,7 @@ namespace SLS.ListUtilities
     /// <typeparam name="TK"></typeparam>
     /// <typeparam name="TV"></typeparam>
     [Serializable]
-    public class DictionaryS<TK, TV> : ListWrapper<TV>, 
+    public class DictionaryS<TK, TV> : ListWrapper<TV>,
         ILookupTable, IDictionary, IDictionary<TK, TV>, IEnumerable<KeyValuePair<TK, TV>>,
         IReadOnlyList<TV>, IReadOnlyCollection<TV>
     {
@@ -77,6 +77,7 @@ namespace SLS.ListUtilities
             if (serializedKeys.Contains(key)) return;
             serializedKeys.Add(key);
             serializedValues.Add(value);
+            OnAddKeyAndValue();
         }
         public virtual void Add(KeyValuePair<TK, TV> item) => Add(item.Key, item.Value);
         protected virtual void OnAddKeyAndValue() { }
@@ -255,7 +256,7 @@ namespace SLS.ListUtilities
     [Serializable]
     public class DictionarySReference<TK, TV> : DictionaryS<TK, TV>
     {
-        [field: SerializeField, SerializeReference] 
+        [field: SerializeField, SerializeReference]
         protected override List<TV> serializedValues { get; set; } = new();
     }
 }

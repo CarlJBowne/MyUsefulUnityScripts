@@ -9,24 +9,8 @@ using SLS.ObjectUtilities;
 
 public class Test : MonoBehaviour, ITestable
 {
-    [HeaderComponent]
-    public GameObject gameObjectDirect;
-    [HeaderComponent, InlineComponent]
-    public Collider Collider;
-    [HeaderComponent]
-    public Prefab gameObjPrefab = new();
-    [HeaderComponent, InlineComponent]
-    public Interface<ITestable> interfaceRef;
-    [HeaderComponent, GetButton]
-    public List<Component> componentList;
-    [HeaderComponent]
-    public HashedListS<Component> componentDicitonary;
-    [HeaderComponent]
-    public List<Interface<ITestable>> interfaceList;
-    [HeaderComponent]
-    public Polymorph.Single<PolymorphTest> polySingle;
-    [HeaderComponent]
-    public Polymorph.ListOf<PolymorphTest> polyList;
+    [GetButton]
+    public DictionaryS<GameObject, Component> comps;
 
     public void SOUP()
     {

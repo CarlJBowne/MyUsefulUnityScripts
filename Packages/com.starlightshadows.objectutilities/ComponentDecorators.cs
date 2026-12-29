@@ -107,7 +107,7 @@ namespace SLS.ObjectUtilities
                 CreateIfNull(ref value);
 
                 if (GetterWizard(field.FieldType, out var wiz) && wiz.Get(target, out List<UnityEngine.Object> result))
-                    value.TryPopulate(result);
+                    (value as IList).Populate(result);
 
                 return value.Count > 0;
             }
@@ -134,20 +134,12 @@ namespace SLS.ObjectUtilities
             }
         }
 
-        static bool IsFieldResetable(FieldInfo f)
-        {
-            if (!IsSerializedField(f)) return false;
-            if (f.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>() != null) return false;
-            if (f.GetCustomAttributeInFrontOrBack<GetButtonAttribute>() != null) return false;
-            if (f.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>() != null) return false;
-            if (f.GetCustomAttributeInFrontOrBack<HideComponentAttribute>() != null) return false;
-            if (f.GetCustomAttributeInFrontOrBack<RequiredAttribute>() != null) return false;
-            if (f.FieldType.IsAssignableTo<UnityEngine.Object>()) return true;
-            if (f.FieldType.IsAssignableTo<IObjectWrapper>()) return true;
-            if (f.FieldType.IsAssignableTo(typeof(List<>))) return true;
-            if (f.FieldType.IsAssignableTo(typeof(ListWrapper<>))) return true;
-            return false;
-        }
+        static bool IsFieldResetable(FieldInfo f) => IsSerializedField(f) 
+            && 
+            (f.GetCustomAttributeInFrontOrBack<HeaderComponentAttribute>() != null || f.GetCustomAttributeInFrontOrBack<GetButtonAttribute>() != null || f.GetCustomAttributeInFrontOrBack<InlineComponentAttribute>() != null || f.GetCustomAttributeInFrontOrBack<RequiredAttribute>() != null) 
+            && 
+            (f.FieldType.IsAssignableTo<UnityEngine.Object>() || f.FieldType.IsAssignableTo<IObjectWrapper>() || f.FieldType.IsAssignableTo(typeof(List<>)) || f.FieldType.IsAssignableTo(typeof(ListWrapper<>)));
+        
 
         static bool IsSerializedField(FieldInfo field)
         {

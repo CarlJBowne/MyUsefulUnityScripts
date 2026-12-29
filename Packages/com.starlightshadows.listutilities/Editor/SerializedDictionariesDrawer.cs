@@ -88,6 +88,22 @@ namespace SLS.ListUtilities.Editor
         //    CallUpdateColors();
         //}
 
+        public override SuperList Populate()
+        {
+            Selection.Clear();
+
+            Depopulate();
+
+            UpdateDupes();
+
+            for (int i = 0; i < Count; i++)
+            {
+                ListItem item = ItemFactory() as ListItem;
+                AddItem(item);
+                item.Build();
+            }
+            return this;
+        }
 
         protected override void ContextMenu(ContextualMenuPopulateEvent evt)
         {
@@ -113,12 +129,13 @@ namespace SLS.ListUtilities.Editor
                     items[i].UpdateBackground();
         }
 
-        public override bool allowGetButton => (property.serializedObject.targetObject is Component && (ValueType.IsSceneObjectType() || KeyType.IsSceneObjectType())) || (property.serializedObject.targetObject is ScriptableObject && ValueType.IsScriptableObjectType());
+        public override bool allowGetButton => false;
+            //(property.serializedObject.targetObject is Component && (ValueType.IsSceneObjectType() || KeyType.IsSceneObjectType())) || (property.serializedObject.targetObject is ScriptableObject && ValueType.IsScriptableObjectType());
         public override void GetButtonFunction()
         {
-            Selection.Clear();
-
-            if(property.serializedObject.targetObject is Component)
+            //Selection.Clear();
+            //
+            //if(property.serializedObject.targetObject is Component)
             {
                 if(ValueType == typeof(GameObject))
                 {
@@ -133,23 +150,23 @@ namespace SLS.ListUtilities.Editor
 
                 }
             }
-            else
+            //else
             {
 
             }
-
-            if (property.serializedObject.targetObject is not Component C) return;
-            if (ValueType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);
-            else foreach (Component item in C.GetComponentsInChildren(ValueType)) Apply(item);
-            void Apply(UnityEngine.Object value)
-            {
-                int newID = Selection.NewItemID;
-                ValueFactory(newID);
-                property.GetArrayElementAtIndex(Count - 1).objectReferenceValue = value;
-                AddItem(ItemFactory(), newID);
-                items[newID].Build();
-                Selection[newID] = true;
-            }
+            //
+            //if (property.serializedObject.targetObject is not Component C) return;
+            //if (ValueType == typeof(GameObject)) foreach (Transform item in C.transform) Apply(item);
+            //else foreach (Component item in C.GetComponentsInChildren(ValueType)) Apply(item);
+            //void Apply(UnityEngine.Object value)
+            //{
+            //    int newID = Selection.NewItemID;
+            //    ValueFactory(newID);
+            //    property.GetArrayElementAtIndex(Count - 1).objectReferenceValue = value;
+            //    AddItem(ItemFactory(), newID);
+            //    items[newID].Build();
+            //    Selection[newID] = true;
+            //}
         }
 
 
